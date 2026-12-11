@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(**/*.xlsx)",
+      "Read(./data/raw/**)",
+      "Read(./data/interim/**)",
+      "Bash(python scripts/explore_bms.py*)"
+    ]
+  }
+}
