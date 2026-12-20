@@ -63,6 +63,35 @@ and say so.
      you implemented, how it was checked, and "Rob to review"
 6. **Propose a commit message** that says exactly what changed. Then stop.
 
+## Code style
+
+Write the smallest change that correctly solves the task. Match the existing code's
+style, naming, structure and error-handling patterns; read neighbouring files first
+and reuse existing helpers rather than writing new ones.
+
+Comments: only explain *why* something non-obvious is done. Never restate what the
+code does, and never narrate changes ("updated", "fixed", "new") — that goes in the
+commit message. No banner comments. Docstrings only on public functions, and don't
+repeat type hints in them.
+
+Errors: let unexpected errors propagate. Only catch exceptions you can actually handle,
+and catch the specific type. No silent fallbacks, default return values, or mock data
+to paper over failures. Don't validate states that can't occur.
+
+Design: prefer plain functions over classes; no abstractions, interfaces, config
+options or parameters that the current task doesn't need. No backwards-compatibility
+shims unless asked — just update the call sites.
+
+Hygiene: delete dead code, unused imports and debug prints; don't comment code out.
+Don't create new files (docs, examples, scripts, _v2 copies) unless asked. Don't
+touch code unrelated to the task. No emoji in code or logs.
+
+Honesty: never hardcode values or special-case inputs to make tests pass. If something
+can't be done properly, stop and say so instead of stubbing it.
+
+Before finishing, review your own diff and remove anything a senior engineer would
+flag as unnecessary.
+
 ## Architecture: five boxes, data flows top to bottom only
 
 ```
