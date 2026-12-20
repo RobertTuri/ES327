@@ -39,3 +39,67 @@ def write_synthetic_xlsx(path, **kwargs) -> None:
         pd.DataFrame([["SYNTHETIC data pack"], ["Hot water system gas usage figures"]]).to_excel(
             xw, sheet_name="Gas Figures", header=False, index=False)
         df.to_excel(xw, sheet_name="Gas Figures", startrow=3, index=False)
+
+
+# Same garbled degree sign as the real export, so the header check is exercised.
+BMS_HEADERS = ["Timestamp", "CKT_1_Flow_Temp(Â°C)", "CKT_1_Return_Temp(Â°C)",
+               "CKT_2_Flow_Temp(Â°C)", "CKT_2_Return_Temp(Â°C)", "Outside Temperature - (Â°C)",
+               "CKT_1_Vol_Flow (L/s)", "CKT_2_Vol_Flow (L/s)"]
+
+
+def _bms_text(ts_local: pd.DatetimeIndex) -> list[str]:
+    # Built by hand because strftime's unpadded hour (%-I) does not work on Windows.
+    out = []
+    for t in ts_local:
+        tz = "BST" if t.utcoffset() == pd.Timedelta(hours=1) else "GMT"
+        out.append(f"{t:%d-%b-%y} {t.hour % 12 or 12}:{t:%M:%S} {t:%p} {tz}")
+    return out
+
+
+def make_synthetic_bms(*, rho_kg_m3: float, cp_kj_per_kg_k: float, start: str = "2025-10-01",
+                       days: int = 60, seed: int = 0, q_base_kw: float = 50.0,
+                       ua_kw_per_k: float = 20.0, t_bal_c: float = 15.0,
+                       noise_frac: float = 0.0, bad_hours: bool = True) -> pd.DataFrame:
+    """Raw BMS-layout table whose heat follows a known change-point law (invented numbers).
+
+    Each UK-local day gets a mean outdoor temperature (uniform 0-20 degC) plus a daily swing.
+    Hourly heat = q_base + UA * max(T_bal - T_day, 0), times (1 + noise), so the daily mean of
+    good hours recovers the law. The heat is split 60/40 over two circuits at fixed flow and
+    return temperatures, and the volume flow is solved from Q = rho * V_dot/1000 * cp * dT.
+    rho and cp are passed in (from the YAML) so loader and generator use the same values.
+    The index spans the 26 Oct 2025 clock change by default. A few deliberate bad hours are
+    added if `bad_hours`.
+    """
+    rng = np.random.default_rng(seed)
+    t0 = pd.Timestamp(start, tz="Europe/London")
+    idx_utc = pd.date_range(t0.tz_convert("UTC"), (t0 + pd.DateOffset(days=days))
+                            .tz_convert("UTC"), freq="h", inclusive="left")
+    local = idx_utc.tz_convert("Europe/London")
+    day_no = (local.normalize() - t0).days.to_numpy()
+    t_day = rng.uniform(0.0, 20.0, days)[day_no]
+    t_out = t_day + 3.0 * np.sin(2 * np.pi * (local.hour.to_numpy() - 9) / 24)
+    q = (q_base_kw + ua_kw_per_k * np.clip(t_bal_c - t_day, 0, None)) \
+        * (1 + rng.normal(0, noise_frac, len(local)))
+
+    out = {}
+    for k, share, (tf, tr) in ((1, 0.6, (70.0, 60.0)), (2, 0.4, (65.0, 57.0))):
+        out[f"tf{k}"] = np.full(len(local), tf)
+        out[f"tr{k}"] = np.full(len(local), tr)
+        out[f"v{k}"] = share * q / (rho_kg_m3 * cp_kj_per_kg_k * (tf - tr)) * 1000.0
+    df = pd.DataFrame({
+        BMS_HEADERS[0]: _bms_text(local),
+        BMS_HEADERS[1]: out["tf1"], BMS_HEADERS[2]: out["tr1"],
+        BMS_HEADERS[3]: out["tf2"], BMS_HEADERS[4]: out["tr2"],
+        BMS_HEADERS[5]: t_out.round(2),
+        BMS_HEADERS[6]: out["v1"], BMS_HEADERS[7]: out["v2"],
+    })
+    if bad_hours:
+        df.iloc[10, 6] = 0.0                       # circuit 1: no flow
+        df.iloc[20, 2] = df.iloc[20, 1] + 1.0      # circuit 1: return hotter than flow
+        df.iloc[30, 3] = np.nan                    # circuit 2: missing flow temperature
+    return df
+
+
+def write_synthetic_bms_xlsx(path, **kwargs) -> None:
+    """Write `make_synthetic_bms` to xlsx: one sheet, header on row 1, like the real export."""
+    make_synthetic_bms(**kwargs).to_excel(path, index=False, engine="openpyxl")

@@ -16,6 +16,18 @@ site:
 properties:
   cp_water_kj_per_kg_k: {value: 4.18,  unit: kJ/(kg K), source: "TODO: textbook value, check against chosen property source (register D4)", status: placeholder}
   cp_air_kj_per_kg_k:   {value: 1.005, unit: kJ/(kg K), source: "TODO: textbook value, check against chosen property source", status: placeholder}
+  rho_water_kg_per_m3:  {value: 980,   unit: kg/m3,    source: "P3: water at ~60-70 degC; TODO: check against chosen property source", status: placeholder}
+
+# Plausibility limits for the BMS layout safeguard (data/bms.py, check_bms_layout). Columns are
+# read by position, so these catch a changed export layout before any heat is calculated.
+# Generic physical limits, not derived from any measured data.
+bms_checks:
+  min_valid_share: {value: 0.95, unit: "-",  source: "P4: share of cells that must pass each layout check; engineering judgement", status: placeholder}
+  t_water_min_c:   {value: 0,    unit: degC, source: "P4: LTHW water above freezing; engineering judgement", status: placeholder}
+  t_water_max_c:   {value: 100,  unit: degC, source: "P4: unpressurised LTHW stays below boiling; engineering judgement", status: placeholder}
+  t_out_min_c:     {value: -30,  unit: degC, source: "P4: wide UK outdoor envelope; engineering judgement", status: placeholder}
+  t_out_max_c:     {value: 45,   unit: degC, source: "P4: wide UK outdoor envelope; engineering judgement", status: placeholder}
+  vdot_max_l_s:    {value: 50,   unit: L/s,  source: "P4: generous ceiling for one secondary circuit; engineering judgement", status: placeholder}
 
 # To be confirmed***
 data_centre:
