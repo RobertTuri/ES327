@@ -75,8 +75,8 @@ BMS, config   heat load, kW            emitters accept, °C/hour        gas, ele
 
 | Box | Code | Status (11 Dec) |
 |---|---|---|
-| 1 Inputs | `config.py` (`load_config`, strict mode, `unverified`, `provenance_note`), `data/` (gas loader, validation, synthetic), `scripts/explore_bms.py` (Rob only) | works; BMS loading still lives in a script, not the package |
-| 2 Demand | `baseline/model.py`: `BaselineDemandModel` stub; `cv_rmse`, `nmbe` done | **critical path: next** |
+| 1 Inputs | `config.py` (`load_config`, strict mode, `unverified`, `provenance_note`), `data/` (gas loader, validation, synthetic), `scripts/explore_bms.py` (Rob only) | works; `data/bms.py` BMS loader with column-layout safeguard (20 Dec, Rob to review) |
+| 2 Demand | `baseline/model.py`: change-point fit, daily signature, time split, DHW split; `cv_rmse`, `nmbe` | v0 built on synthetic data (20 Dec); needs `fit_baseline.py` + Rob's real-data run |
 | 3 Heating | `physics/emitters.py`: eq. 1–3, `emitter_output_kw`, `load_emitters` (4 types, AHU ε derived from its rating point) | eq. 4–6 stubs; no box 3 → 4 interface yet |
 | 4 Recovery | `recovery/options.py`: `HeatPumpToLTHW` stub; `physics/thermo.py` has COP helpers | stub |
 | 5 Evaluation | `scenarios/runner.py` stub; economics archived in `legacy/` | stub |
@@ -104,6 +104,8 @@ Emitter design note: `docs/emitters_design.md` (equations 1–6, tests, later ex
 
 - Python is the core model language; MATLAB/Simulink only behind a gate.
 - Citations use IEEE numbered style (agreed with the supervisor).
+- Baseline is calibrated on one heating season of data, a constraint agreed with stakeholders
+  (decision record 0004, 20 Dec).
 - AHU coils: a v1 constant-effectiveness model, with ε derived from the coil's rating point
   (decision record 0001: still to write).
 - Mock values are allowed to run but must be flagged on every output.
@@ -172,8 +174,12 @@ Emitter design note: `docs/emitters_design.md` (equations 1–6, tests, later ex
 
 - Does the repo stay public? Confirm with JLR and the supervisor.
 - What are the sponsor data terms?
-- Flow meter: location and logging interval.
-- Do the two LTHW circuits cover all of the building's heating?
+- Flow meter: location. (Answered 20 Dec: historical volume flows exist per circuit for circuits 1
+  and 2; the log is hourly.)
+- Do the two LTHW circuits cover all of the building's heating? **Working assumption B2: yes**
+  (`docs/assumptions.md`); confirm with facilities in Jan.
+- Do circuits 1 and 2 include the DHW calorifier feed? **Working assumption B1: yes, as a flat
+  base load inside Q_base**; confirm with facilities in Jan.
 - Which emitter types are on which circuit?
 - Emitter/AHU schedules and their rating conditions.
 - Pumps: constant or variable speed?

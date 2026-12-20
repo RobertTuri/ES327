@@ -69,6 +69,15 @@ emitters:
     t_room_nom_c:   {value: 10,   unit: degC, source: "TODO: AHU coil schedule (design AIR-ON temp)", status: placeholder}
     m_dot_air_kg_s: {value: 5.0,  unit: kg/s, source: "TODO: AHU coil schedule (design airflow)", status: placeholder}
 
+# Baseline demand model (box 2): change-point energy signature on daily means.
+baseline:
+  dhw_share_of_q_base:     {value: 0.5,  unit: "-",  source: "B1: assumed share of the fitted base load that is DHW; confirm with facilities Jan 2027", status: placeholder}
+  t_bal_grid_min_c:        {value: 10,   unit: degC, source: "B3: balance-temperature search range (decision 0002)", status: placeholder}
+  t_bal_grid_max_c:        {value: 20,   unit: degC, source: "B3: balance-temperature search range (decision 0002)", status: placeholder}
+  t_bal_grid_step_k:       {value: 0.1,  unit: K,    source: "B3: balance-temperature search step (decision 0002)", status: placeholder}
+  min_good_hours_per_day:  {value: 20,   unit: h,    source: "B4: a day with fewer good hours is dropped (decision 0003)", status: placeholder}
+  test_fraction:           {value: 0.25, unit: "-",  source: "B5: last block of days held out for testing (decisions 0002, 0004)", status: placeholder}
+
 heating_system:
   lthw_flow_c:       {value: 70,   unit: degC, source: "JLR data pack, Summary tab", status: placeholder}
   lthw_return_c:     {value: 62.5, unit: degC, source: "JLR data pack: 60-65 degC range, midpoint", status: placeholder}
