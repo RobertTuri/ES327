@@ -105,7 +105,7 @@ BMS, config   heat load, kW            emitters accept, °C/hour        gas, ele
 | Box | Code | Status (11 Dec) |
 |---|---|---|
 | 1 Inputs | `config.py` (`load_config`, strict mode, `unverified`, `provenance_note`), `data/` (gas loader, validation, synthetic), `scripts/explore_bms.py` (Rob only) | works; `data/bms.py` BMS loader with column-layout safeguard (20 Dec, Rob to review) |
-| 2 Demand | `baseline/model.py`: change-point fit, daily signature, time split, DHW split; `cv_rmse`, `nmbe` | v0 built on synthetic data (20 Dec); needs `fit_baseline.py` + Rob's real-data run |
+| 2 Demand | `baseline/model.py`: change-point fit, daily signature, time split, DHW split; `cv_rmse`, `nmbe` | v0 built on synthetic data, `scripts/fit_baseline.py` (20 Dec); needs Rob's real-data run |
 | 3 Heating | `physics/emitters.py`: eq. 1–3, `emitter_output_kw`, `load_emitters` (4 types, AHU ε derived from its rating point) | eq. 4–6 stubs; no box 3 → 4 interface yet |
 | 4 Recovery | `recovery/options.py`: `HeatPumpToLTHW` stub; `physics/thermo.py` has COP helpers | stub |
 | 5 Evaluation | `scenarios/runner.py` stub; economics archived in `legacy/` | stub |
@@ -222,5 +222,6 @@ Emitter design note: `docs/emitters_design.md` (equations 1–6, tests, later ex
 .\.venv\Scripts\Activate.ps1
 ruff check src
 pytest
+python scripts\fit_baseline.py --synthetic                # or a path to the BMS export
 python scripts\emitter_curves.py --scenario central     # once it exists
 ```
