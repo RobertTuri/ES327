@@ -1,0 +1,12 @@
+#!/bin/sh
+# Refuses to commit anything that could be sponsor data. Enable once per clone:
+#   git config core.hooksPath .githooks
+blocked=$(git diff --cached --name-only --diff-filter=ACMR \
+  | grep -Ei '\.(xlsx|xlsm|xls|csv)$|^data/|^configs/local\.yaml$' \
+  | grep -v '^data/synthetic/')
+if [ -n "$blocked" ]; then
+  echo "pre-commit: blocked, these may be sponsor data:" >&2
+  echo "$blocked" | sed 's/^/  /' >&2
+  echo "Unstage them (git restore --staged <file>). Synthetic fixtures go in data/synthetic/." >&2
+  exit 1
+fi

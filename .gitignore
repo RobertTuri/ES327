@@ -1,8 +1,8 @@
 # --- Sponsor data: NEVER commit -------------------------------------------
 # Anything JLR-supplied lives in data/raw and stays local (or on approved storage).
-data/raw/
-data/interim/
-data/processed/
+data/*
+!data/synthetic/
+configs/local.yaml
 *.xlsx
 *.xls
 *.xlsm

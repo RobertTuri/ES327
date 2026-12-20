@@ -39,7 +39,7 @@ def main() -> int:
     if not a.synthetic and not a.xlsx:
         ap.error("give a path or --synthetic")
 
-    cfg = load_config(a.scenario)
+    cfg = load_config(a.scenario, local=not a.synthetic)
     v = values(cfg)
     note = provenance_note(cfg)
     if a.synthetic:

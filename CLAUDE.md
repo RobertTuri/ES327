@@ -220,6 +220,7 @@ Emitter design note: `docs/emitters_design.md` (equations 1–6, tests, later ex
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
+git config core.hooksPath .githooks                     # once per clone: blocks sponsor data
 ruff check src
 pytest
 python scripts\fit_baseline.py --synthetic                # or a path to the BMS export

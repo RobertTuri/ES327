@@ -1,6 +1,7 @@
 import pytest
 
 from waste_heat_model.config import (
+    CONFIG_DIR,
     PlaceholderError,
     load_config,
     provenance_note,
@@ -39,3 +40,13 @@ def test_provenance_note_when_everything_is_verified():
     assert unverified(flat) == {}
     assert provenance_note(flat) == "All inputs verified."
 
+
+
+def test_local_overrides_apply_only_when_asked(tmp_path):
+    (tmp_path / "base.yaml").write_text(
+        (CONFIG_DIR / "base.yaml").read_text(encoding="utf-8"), encoding="utf-8")
+    (tmp_path / "local.yaml").write_text(
+        "overrides:\n  data_centre:\n    it_heat_kw: "
+        "{value: 1, unit: kW, source: local, status: sponsor}\n")
+    assert values(load_config(config_dir=tmp_path))["data_centre.it_heat_kw"] == 700
+    assert values(load_config(config_dir=tmp_path, local=True))["data_centre.it_heat_kw"] == 1
