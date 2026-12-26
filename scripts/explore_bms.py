@@ -22,7 +22,7 @@ Columns (read by position; the header encoding is unreliable):
 Notes:
   - "Sec" = secondary circuits after the common header; "CT" assumed to mean
     constant temperature (to confirm with sponsor).
-  - Flow rates are not logged in this file (spot readings ~8-11 l/s).
+  - Measured ranges are kept in the local data register, not in git.
   - To reproduce without the data, build a table with this exact layout
     (e.g. synthetic values) and run the script on it.
 """

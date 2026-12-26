@@ -1,4 +1,6 @@
 # Scenario: optimistic. Override only the base.yaml keys that change, same schema (value/unit/source/status).
 # Placeholder spread around central; replace once the literature review sets defensible ranges.
 name: optimistic
-overrides: {}
+overrides:
+  baseline:
+    dhw_share_of_q_base: {value: 0.25, unit: "-", source: "B1: optimistic end of DHW share sensitivity range (invented round number)", status: placeholder}

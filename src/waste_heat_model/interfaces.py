@@ -16,7 +16,7 @@ import pandas as pd
 
 @dataclass
 class DemandResult:
-    """Hourly host-building heat demand (kW), indexed like the input weather."""
+    """Host-building heat demand (kW), indexed like the input weather (daily in baseline v0)."""
     heat_demand_kw: pd.Series
 
 
@@ -31,7 +31,8 @@ class OptionResult:
 
 
 class DemandModel(Protocol):
-    def fit(self, weather: pd.DataFrame, gas_kwh: pd.Series) -> DemandModel: ...
+    # Calibrated on measured LTHW heat (BMS circuits, kW), not gas: see decision 0002.
+    def fit(self, weather: pd.DataFrame, heat_kw: pd.Series) -> DemandModel: ...
     def predict(self, weather: pd.DataFrame) -> DemandResult: ...
 
 

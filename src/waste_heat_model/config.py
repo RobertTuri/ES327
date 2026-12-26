@@ -52,12 +52,19 @@ def flatten(tree: dict, prefix: str = "") -> dict[str, dict]:
 
 
 def load_config(scenario: str | None = None, strict: bool = False,
-                config_dir: Path = CONFIG_DIR) -> dict[str, dict]:
-    """Return flat {dotted_key: {value, unit, source, status}} for base + scenario."""
+                config_dir: Path = CONFIG_DIR, local: bool = False) -> dict[str, dict]:
+    """Return flat {dotted_key: {value, unit, source, status}} for base + scenario.
+
+    local=True also applies `configs/local.yaml` if it exists: a git-ignored file, same schema as
+    a scenario file, for sponsor-derived values that must stay out of the public repo. Only
+    real-data scripts pass it, so tests and CI always run on the public values.
+    """
     tree = yaml.safe_load((config_dir / "base.yaml").read_text())
-    if scenario:
-        scen = yaml.safe_load((config_dir / "scenarios" / f"{scenario}.yaml").read_text())
-        tree = _merge(tree, scen.get("overrides") or {})
+    layers = [config_dir / "scenarios" / f"{scenario}.yaml"] if scenario else []
+    if local and (config_dir / "local.yaml").exists():
+        layers.append(config_dir / "local.yaml")
+    for path in layers:
+        tree = _merge(tree, yaml.safe_load(path.read_text()).get("overrides") or {})
     flat = flatten(tree)
     if strict:
         missing = [k for k, p in flat.items() if p.get("status") == "placeholder"]

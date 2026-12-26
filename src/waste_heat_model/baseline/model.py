@@ -1,30 +1,153 @@
-"""Baseline (calibrated) host-building heat-demand model. Stage 3 milestone: validated 18 Dec.
+"""Baseline host-building heat-demand model (box 2, Demand). Milestone: validated 18 Dec.
 
-Your decisions to make and justify before implementing:
-  * model form (energy signature / degree-hour regression, RC network, ...)
-  * calibration target and split (train/test by time, not shuffled)
-  * acceptance criteria. ASHRAE Guideline 14 hourly CV(RMSE)/NMBE limits are commonly used;
-    verify the current thresholds from the guideline itself before quoting them.
+v0 model form (decision 0002): a change-point energy signature on DAILY means,
+
+    Q = Q_base + UA * max(T_bal - T_out, 0)
+
+In words: a flat base load Q_base (kW) on warm days, plus a heat loss that grows by UA (kW/K)
+for every degree the outdoor temperature falls below the balance temperature T_bal (degC).
+T_bal is found by grid search; Q_base and UA by least squares at each grid point.
+
+Q_base holds the hot-water (DHW) load as well as losses and any other constant load
+(assumption B1); `dhw_split` reports the DHW share of it. The fit is calibrated on measured
+LTHW heat from the two metered circuits, which are assumed to cover all the heating (B2), over
+one heating season (decision 0004).
+
+Acceptance: ASHRAE Guideline 14 CV(RMSE)/NMBE limits are commonly used; verify the current
+thresholds and the degrees-of-freedom convention from the guideline itself before quoting them.
 """
 
 from __future__ import annotations
 
+import math
+import warnings
+from dataclasses import dataclass
+
 import numpy as np
+import pandas as pd
+
+from waste_heat_model.config import values
+from waste_heat_model.interfaces import DemandResult
+
+SITE_TZ = "Europe/London"  # days are UK local days (assumption: occupancy follows local days)
 
 
-def cv_rmse(measured, predicted) -> float:
-    m, p = np.asarray(measured, float), np.asarray(predicted, float)
-    return float(np.sqrt(np.mean((m - p) ** 2)) / np.mean(m))
+def normalised_rmse(measured, predicted) -> float:
+    """Root-mean-square error divided by the mean measured value ("CV(RMSE)" in Guideline 14)."""
+    measured, predicted = np.asarray(measured, float), np.asarray(predicted, float)
+    return float(np.sqrt(np.mean((measured - predicted) ** 2)) / np.mean(measured))
 
 
-def nmbe(measured, predicted) -> float:
-    m, p = np.asarray(measured, float), np.asarray(predicted, float)
-    return float(np.sum(m - p) / (len(m) * np.mean(m)))
+def normalised_mean_bias(measured, predicted) -> float:
+    """Sum of (measured - predicted) over n * mean measured ("NMBE" in Guideline 14).
+
+    Positive means the model under-predicts on average.
+    """
+    measured, predicted = np.asarray(measured, float), np.asarray(predicted, float)
+    return float(np.sum(measured - predicted) / (len(measured) * np.mean(measured)))
+
+
+@dataclass(frozen=True)
+class ChangePointFit:
+    q_base_kw: float
+    ua_kw_per_k: float
+    t_bal_c: float
+    sum_squared_error_kw2: float  # at the best T_bal
+    n_days: int
+
+
+def t_bal_grid(cfg: dict) -> np.ndarray:
+    """Balance-temperature grid from the YAML (min, max, step), endpoints included."""
+    params = values(cfg)
+    min_c, max_c = params["baseline.t_bal_grid_min_c"], params["baseline.t_bal_grid_max_c"]
+    step_k = params["baseline.t_bal_grid_step_k"]
+    return np.linspace(min_c, max_c, int(round((max_c - min_c) / step_k)) + 1)
+
+
+def daily_signature(df: pd.DataFrame, cfg: dict) -> tuple[pd.DataFrame, int]:
+    """Hourly BMS frame -> daily means of q_kw and t_out_c over good hours only.
+
+    Days are UK local days. A day with fewer than baseline.min_good_hours_per_day good hours
+    is dropped. Returns (daily frame indexed by local date, number of days dropped).
+    """
+    min_hours = values(cfg)["baseline.min_good_hours_per_day"]
+    is_good = (~df["bad_hour"] & df["q_kw"].notna() & df["t_out_c"].notna()).to_numpy()
+    local_date = pd.Index(df.index.tz_convert(SITE_TZ).date, name="date")
+    good_hours_by_day = df.loc[is_good, ["t_out_c", "q_kw"]].groupby(local_date[is_good])
+    daily = good_hours_by_day.mean()
+    daily["n_good_hours"] = good_hours_by_day.size()
+    n_days_total = local_date.nunique()
+    daily = daily[daily["n_good_hours"] >= min_hours]
+    return daily, int(n_days_total - len(daily))
+
+
+def fit_change_point(t_out_c, q_kw, grid_c) -> ChangePointFit:
+    """Grid search over T_bal; least squares Q = a + b * max(T_bal - T_out, 0) at each point.
+
+    Keeps the T_bal with the lowest sum of squared errors (the first one on a tie). Warns if
+    that T_bal is on an edge of the grid (widen the grid) or if UA comes out negative (no
+    physical meaning).
+    """
+    t_out_c, q_kw = np.asarray(t_out_c, float), np.asarray(q_kw, float)
+    grid_c = np.asarray(grid_c, float)
+    if len(t_out_c) < 3:
+        raise ValueError("need at least 3 days to fit 3 parameters")
+    best = None
+    for grid_index, t_bal_c in enumerate(grid_c):
+        degrees_below_bal_k = np.clip(t_bal_c - t_out_c, 0, None)
+        design = np.column_stack([np.ones_like(t_out_c), degrees_below_bal_k])
+        coefficients, *_ = np.linalg.lstsq(design, q_kw, rcond=None)
+        sum_squared_error = float(np.sum((q_kw - design @ coefficients) ** 2))
+        if best is None or sum_squared_error < best[0]:
+            best = (sum_squared_error, grid_index, coefficients)
+    sum_squared_error, grid_index, (q_base_kw, ua_kw_per_k) = best
+    if grid_index in (0, len(grid_c) - 1):
+        warnings.warn("best T_bal is on the edge of the search grid; widen the grid",
+                      stacklevel=2)
+    if ua_kw_per_k < -1e-9:  # tolerance for round-off when the true slope is zero
+        warnings.warn("fitted UA is negative; check the data and the model form", stacklevel=2)
+    return ChangePointFit(float(q_base_kw), float(ua_kw_per_k), float(grid_c[grid_index]),
+                          sum_squared_error, len(t_out_c))
+
+
+def predict_change_point(fit: ChangePointFit, t_out_c) -> np.ndarray:
+    """Q = Q_base + UA * max(T_bal - T_out, 0), kW."""
+    return fit.q_base_kw + fit.ua_kw_per_k * np.clip(fit.t_bal_c - np.asarray(t_out_c, float),
+                                                     0, None)
+
+
+def split_by_time(daily: pd.DataFrame, test_fraction: float):
+    """First block trains, last block tests. Never shuffled (decision 0002)."""
+    if not 0 < test_fraction < 1:
+        raise ValueError("test_fraction must be between 0 and 1")
+    daily = daily.sort_index()
+    n_test = max(1, math.ceil(len(daily) * test_fraction))
+    return daily.iloc[:-n_test], daily.iloc[-n_test:]
+
+
+def dhw_split(q_base_kw: float, dhw_share: float) -> tuple[float, float]:
+    """Split the fitted base load into (DHW kW, other base load kW). Assumption B1."""
+    if not 0 <= dhw_share <= 1:
+        raise ValueError("dhw_share must be between 0 and 1")
+    dhw_kw = dhw_share * q_base_kw
+    return dhw_kw, q_base_kw - dhw_kw
 
 
 class BaselineDemandModel:
-    def fit(self, weather, gas_kwh):
-        raise NotImplementedError("Choose and record the baseline model form first.")
+    """Change-point baseline behind the DemandModel interface. Works on DAILY data in v0."""
 
-    def predict(self, weather):
-        raise NotImplementedError
+    def __init__(self, grid_c):
+        self.grid_c = np.asarray(grid_c, float)
+        self.fit_result: ChangePointFit | None = None
+
+    @classmethod
+    def from_config(cls, cfg: dict) -> BaselineDemandModel:
+        return cls(t_bal_grid(cfg))
+
+    def fit(self, weather: pd.DataFrame, heat_kw: pd.Series) -> BaselineDemandModel:
+        self.fit_result = fit_change_point(weather["t_out_c"], heat_kw, self.grid_c)
+        return self
+
+    def predict(self, weather: pd.DataFrame) -> DemandResult:
+        q_kw = predict_change_point(self.fit_result, weather["t_out_c"])
+        return DemandResult(heat_demand_kw=pd.Series(q_kw, index=weather.index, name="q_kw"))
