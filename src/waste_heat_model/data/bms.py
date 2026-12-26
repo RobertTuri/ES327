@@ -47,7 +47,7 @@ class BmsLayoutError(ValueError):
     """The export does not look like the expected 8-column BMS layout."""
 
 
-def parse_bms_timestamp(s, errors: str = "raise") -> pd.DatetimeIndex:
+def parse_bms_timestamp(text, errors: str = "raise") -> pd.DatetimeIndex:
     """BMS text timestamps -> UTC. BST means UTC+1, GMT means UTC+0.
 
     The suffix matters: "26-Oct-25 1:30:00 AM BST" is 00:30 UTC but the same clock time with
@@ -55,12 +55,12 @@ def parse_bms_timestamp(s, errors: str = "raise") -> pd.DatetimeIndex:
     errors="raise": any unknown suffix or bad format raises ValueError.
     errors="coerce": such rows become NaT (used by the layout check).
     """
-    s = pd.Series(s, dtype="object").astype(str).str.strip()
-    offset = s.str[-3:].map(TZ_OFFSETS)
+    text = pd.Series(text, dtype="object").astype(str).str.strip()
+    offset = text.str[-3:].map(TZ_OFFSETS)
     if errors == "raise" and offset.isna().any():
         raise ValueError(f"{int(offset.isna().sum())} timestamps without a BST/GMT suffix")
-    text = s.str[:-4] + " " + offset
-    return pd.DatetimeIndex(pd.to_datetime(text, format=TIMESTAMP_FORMAT, utc=True,
+    with_offset = text.str[:-4] + " " + offset
+    return pd.DatetimeIndex(pd.to_datetime(with_offset, format=TIMESTAMP_FORMAT, utc=True,
                                            errors=errors))
 
 
@@ -74,14 +74,14 @@ def circuit_heat_kw(vdot_l_s, t_flow_c, t_ret_c, rho_kg_m3, cp_kj_per_kg_k):
     return water_heat_flow_kw(m_dot_kg_s, t_flow_c, t_ret_c, cp=cp_kj_per_kg_k)
 
 
-def _norm(text) -> str:
+def _plain_ascii(text) -> str:
     # Plain lower-case ASCII, so the garbled degree sign cannot break the header match.
     return unicodedata.normalize("NFKD", str(text)).encode("ascii", "ignore").decode().lower()
 
 
-def _fail(col: int, check: str, share: float | None = None) -> BmsLayoutError:
-    tail = "" if share is None else f" ({share:.0%} of cells passed)"
-    return BmsLayoutError(f"col {col} ({NAMES[col]}): {check}{tail}")
+def _layout_error(col: int, check: str, share: float | None = None) -> BmsLayoutError:
+    passed = "" if share is None else f" ({share:.0%} of cells passed)"
+    return BmsLayoutError(f"col {col} ({NAMES[col]}): {check}{passed}")
 
 
 def check_bms_layout(raw: pd.DataFrame, cfg: dict) -> None:
@@ -92,44 +92,45 @@ def check_bms_layout(raw: pd.DataFrame, cfg: dict) -> None:
     (catches swapped columns). Each share test needs >= bms_checks.min_valid_share of the
     non-empty cells to pass. A header mismatch only warns: the headers are the unreliable part.
     """
-    v = values(cfg)
-    share_min = v["bms_checks.min_valid_share"]
+    params = values(cfg)
+    min_share = params["bms_checks.min_valid_share"]
     if raw.shape[1] != N_COLUMNS:
         raise BmsLayoutError(f"expected {N_COLUMNS} columns, found {raw.shape[1]}")
 
-    ts = parse_bms_timestamp(raw.iloc[:, 0], errors="coerce")
-    share = float(ts.notna().mean()) if len(ts) else 0.0
-    if share < share_min:
-        raise _fail(0, "timestamps do not parse", share)
+    timestamps = parse_bms_timestamp(raw.iloc[:, 0], errors="coerce")
+    share = float(timestamps.notna().mean()) if len(timestamps) else 0.0
+    if share < min_share:
+        raise _layout_error(0, "timestamps do not parse", share)
 
-    limits = {c: (v["bms_checks.t_water_min_c"], v["bms_checks.t_water_max_c"])
-              for c in WATER_TEMP_COLS}
-    limits[T_OUT_COL] = (v["bms_checks.t_out_min_c"], v["bms_checks.t_out_max_c"])
-    limits.update({c: (0.0, v["bms_checks.vdot_max_l_s"]) for c in FLOW_COLS})
+    limits = {col: (params["bms_checks.t_water_min_c"], params["bms_checks.t_water_max_c"])
+              for col in WATER_TEMP_COLS}
+    limits[T_OUT_COL] = (params["bms_checks.t_out_min_c"], params["bms_checks.t_out_max_c"])
+    limits.update({col: (0.0, params["bms_checks.vdot_max_l_s"]) for col in FLOW_COLS})
 
-    num = {}
-    for c in range(1, N_COLUMNS):
-        cells = raw.iloc[:, c].dropna()
+    numeric_by_col = {}
+    for col in range(1, N_COLUMNS):
+        cells = raw.iloc[:, col].dropna()
         if cells.empty:
-            raise _fail(c, "column is empty")
-        x = pd.to_numeric(cells, errors="coerce")
-        share = float(x.notna().mean())
-        if share < share_min:
-            raise _fail(c, "not numeric", share)
-        x = x.dropna()
-        lo, hi = limits[c]
-        share = float(x.between(lo, hi).mean())
-        if share < share_min:
-            raise _fail(c, f"outside plausible range [{lo}, {hi}]", share)
-        num[c] = x
+            raise _layout_error(col, "column is empty")
+        numeric = pd.to_numeric(cells, errors="coerce")
+        share = float(numeric.notna().mean())
+        if share < min_share:
+            raise _layout_error(col, "not numeric", share)
+        numeric = numeric.dropna()
+        low, high = limits[col]
+        share = float(numeric.between(low, high).mean())
+        if share < min_share:
+            raise _layout_error(col, f"outside plausible range [{low}, {high}]", share)
+        numeric_by_col[col] = numeric
 
-    for k, (cf, cr, _) in CIRCUITS.items():
-        if not num[cf].median() > num[cr].median():
-            raise BmsLayoutError(f"circuit {k}: flow/return look swapped (col {cf} vs {cr})")
+    for circuit, (flow_col, return_col, _) in CIRCUITS.items():
+        if not numeric_by_col[flow_col].median() > numeric_by_col[return_col].median():
+            raise BmsLayoutError(f"circuit {circuit}: flow/return look swapped "
+                                 f"(col {flow_col} vs {return_col})")
 
-    for c, hint in HEADER_HINTS.items():
-        if hint not in _norm(raw.columns[c]):
-            warnings.warn(f"col {c} header does not mention '{hint}'; check the export layout",
+    for col, hint in HEADER_HINTS.items():
+        if hint not in _plain_ascii(raw.columns[col]):
+            warnings.warn(f"col {col} header does not mention '{hint}'; check the export layout",
                           stacklevel=2)
 
 
@@ -140,16 +141,19 @@ def bms_frame(raw: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     never dropped: what to do with them is decision 0003.
     """
     check_bms_layout(raw, cfg)
-    v = values(cfg)
-    rho, cp = v["properties.rho_water_kg_per_m3"], v["properties.cp_water_kj_per_kg_k"]
-    idx = parse_bms_timestamp(raw.iloc[:, 0]).rename("timestamp_utc")
-    df = pd.DataFrame({NAMES[c]: pd.to_numeric(raw.iloc[:, c], errors="coerce").to_numpy(float)
-                       for c in range(1, N_COLUMNS)}, index=idx)
-    for k in CIRCUITS:
-        tf, tr, vd = df[f"t_flow{k}_c"], df[f"t_ret{k}_c"], df[f"vdot{k}_l_s"]
-        df[f"q{k}_kw"] = circuit_heat_kw(vd, tf, tr, rho, cp)
-        nan = tf.isna() | tr.isna() | vd.isna()
-        df[f"bad{k}"] = nan | (tf - tr <= 0) | (vd <= 0)
+    params = values(cfg)
+    rho_kg_m3 = params["properties.rho_water_kg_per_m3"]
+    cp_kj_per_kg_k = params["properties.cp_water_kj_per_kg_k"]
+    index = parse_bms_timestamp(raw.iloc[:, 0]).rename("timestamp_utc")
+    df = pd.DataFrame({NAMES[col]: pd.to_numeric(raw.iloc[:, col], errors="coerce").to_numpy(float)
+                       for col in range(1, N_COLUMNS)}, index=index)
+    for circuit in CIRCUITS:
+        t_flow_c, t_ret_c = df[f"t_flow{circuit}_c"], df[f"t_ret{circuit}_c"]
+        vdot_l_s = df[f"vdot{circuit}_l_s"]
+        df[f"q{circuit}_kw"] = circuit_heat_kw(vdot_l_s, t_flow_c, t_ret_c, rho_kg_m3,
+                                               cp_kj_per_kg_k)
+        missing = t_flow_c.isna() | t_ret_c.isna() | vdot_l_s.isna()
+        df[f"bad{circuit}"] = missing | (t_flow_c - t_ret_c <= 0) | (vdot_l_s <= 0)
     df["q_kw"] = df["q1_kw"] + df["q2_kw"]
     df["bad_hour"] = df["bad1"] | df["bad2"]
     return df[OUTPUT_COLUMNS].sort_index()

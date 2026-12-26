@@ -49,11 +49,11 @@ BMS_HEADERS = ["Timestamp", "CKT_1_Flow_Temp(Â°C)", "CKT_1_Return_Temp(Â°C)"
 
 def _bms_text(ts_local: pd.DatetimeIndex) -> list[str]:
     # Built by hand because strftime's unpadded hour (%-I) does not work on Windows.
-    out = []
+    texts = []
     for t in ts_local:
-        tz = "BST" if t.utcoffset() == pd.Timedelta(hours=1) else "GMT"
-        out.append(f"{t:%d-%b-%y} {t.hour % 12 or 12}:{t:%M:%S} {t:%p} {tz}")
-    return out
+        zone = "BST" if t.utcoffset() == pd.Timedelta(hours=1) else "GMT"
+        texts.append(f"{t:%d-%b-%y} {t.hour % 12 or 12}:{t:%M:%S} {t:%p} {zone}")
+    return texts
 
 
 def make_synthetic_bms(*, rho_kg_m3: float, cp_kj_per_kg_k: float, start: str = "2025-10-01",
@@ -71,28 +71,26 @@ def make_synthetic_bms(*, rho_kg_m3: float, cp_kj_per_kg_k: float, start: str = 
     added if `bad_hours`.
     """
     rng = np.random.default_rng(seed)
-    t0 = pd.Timestamp(start, tz="Europe/London")
-    idx_utc = pd.date_range(t0.tz_convert("UTC"), (t0 + pd.DateOffset(days=days))
-                            .tz_convert("UTC"), freq="h", inclusive="left")
-    local = idx_utc.tz_convert("Europe/London")
-    day_no = (local.normalize() - t0).days.to_numpy()
-    t_day = rng.uniform(0.0, 20.0, days)[day_no]
-    t_out = t_day + 3.0 * np.sin(2 * np.pi * (local.hour.to_numpy() - 9) / 24)
-    q = (q_base_kw + ua_kw_per_k * np.clip(t_bal_c - t_day, 0, None)) \
-        * (1 + rng.normal(0, noise_frac, len(local)))
+    start_local = pd.Timestamp(start, tz="Europe/London")
+    hours_utc = pd.date_range(start_local.tz_convert("UTC"),
+                              (start_local + pd.DateOffset(days=days)).tz_convert("UTC"),
+                              freq="h", inclusive="left")
+    hours_local = hours_utc.tz_convert("Europe/London")
+    day_number = (hours_local.normalize() - start_local).days.to_numpy()
+    t_out_daily_c = rng.uniform(0.0, 20.0, days)[day_number]
+    t_out_c = t_out_daily_c + 3.0 * np.sin(2 * np.pi * (hours_local.hour.to_numpy() - 9) / 24)
+    q_kw = (q_base_kw + ua_kw_per_k * np.clip(t_bal_c - t_out_daily_c, 0, None)) \
+        * (1 + rng.normal(0, noise_frac, len(hours_local)))
 
-    out = {}
-    for k, share, (tf, tr) in ((1, 0.6, (70.0, 60.0)), (2, 0.4, (65.0, 57.0))):
-        out[f"tf{k}"] = np.full(len(local), tf)
-        out[f"tr{k}"] = np.full(len(local), tr)
-        out[f"v{k}"] = share * q / (rho_kg_m3 * cp_kj_per_kg_k * (tf - tr)) * 1000.0
-    df = pd.DataFrame({
-        BMS_HEADERS[0]: _bms_text(local),
-        BMS_HEADERS[1]: out["tf1"], BMS_HEADERS[2]: out["tr1"],
-        BMS_HEADERS[3]: out["tf2"], BMS_HEADERS[4]: out["tr2"],
-        BMS_HEADERS[5]: t_out.round(2),
-        BMS_HEADERS[6]: out["v1"], BMS_HEADERS[7]: out["v2"],
-    })
+    circuit_columns = []
+    for share, t_flow_c, t_ret_c in ((0.6, 70.0, 60.0), (0.4, 65.0, 57.0)):
+        vdot_l_s = share * q_kw / (rho_kg_m3 * cp_kj_per_kg_k * (t_flow_c - t_ret_c)) * 1000.0
+        circuit_columns.append((np.full(len(hours_local), t_flow_c),
+                                np.full(len(hours_local), t_ret_c), vdot_l_s))
+    (t_flow1_c, t_ret1_c, vdot1_l_s), (t_flow2_c, t_ret2_c, vdot2_l_s) = circuit_columns
+    df = pd.DataFrame(dict(zip(BMS_HEADERS, [
+        _bms_text(hours_local), t_flow1_c, t_ret1_c, t_flow2_c, t_ret2_c, t_out_c.round(2),
+        vdot1_l_s, vdot2_l_s], strict=True)))
     if bad_hours:
         df.iloc[10, 6] = 0.0                       # circuit 1: no flow
         df.iloc[20, 2] = df.iloc[20, 1] + 1.0      # circuit 1: return hotter than flow

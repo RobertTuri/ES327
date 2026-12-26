@@ -3,7 +3,7 @@ import math
 import numpy as np
 import pytest
 
-from waste_heat_model.baseline.model import cv_rmse, nmbe
+from waste_heat_model.baseline.model import normalised_mean_bias, normalised_rmse
 from legacy.economics.metrics import breakeven_capex, discounted_payback, npv, simple_payback
 from waste_heat_model.physics.thermo import (
     cop_carnot_heating,
@@ -41,4 +41,4 @@ def test_economics_hand_calcs():
 
 def test_calibration_metrics():
     m = np.array([10.0, 20, 30])
-    assert cv_rmse(m, m) == 0 and nmbe(m, m) == 0
+    assert normalised_rmse(m, m) == 0 and normalised_mean_bias(m, m) == 0

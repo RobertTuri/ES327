@@ -16,10 +16,10 @@ import pandas as pd
 
 from waste_heat_model.baseline.model import (
     BaselineDemandModel,
-    cv_rmse,
     daily_signature,
     dhw_split,
-    nmbe,
+    normalised_mean_bias,
+    normalised_rmse,
     predict_change_point,
     split_by_time,
 )
@@ -35,76 +35,79 @@ def main() -> int:
     ap.add_argument("--synthetic", action="store_true")
     ap.add_argument("--scenario", default="central")
     ap.add_argument("--out", type=Path, default=REPO_ROOT / "outputs")
-    a = ap.parse_args()
-    if not a.synthetic and not a.xlsx:
+    args = ap.parse_args()
+    if not args.synthetic and not args.xlsx:
         ap.error("give a path or --synthetic")
 
-    cfg = load_config(a.scenario, local=not a.synthetic)
-    v = values(cfg)
+    cfg = load_config(args.scenario, local=not args.synthetic)
+    params = values(cfg)
     note = provenance_note(cfg)
-    if a.synthetic:
-        raw = make_synthetic_bms(rho_kg_m3=v["properties.rho_water_kg_per_m3"],
-                                 cp_kj_per_kg_k=v["properties.cp_water_kj_per_kg_k"])
+    if args.synthetic:
+        raw = make_synthetic_bms(rho_kg_m3=params["properties.rho_water_kg_per_m3"],
+                                 cp_kj_per_kg_k=params["properties.cp_water_kj_per_kg_k"])
         hourly = bms_frame(raw, cfg)
         note = "SYNTHETIC DATA. " + note
     else:
-        hourly = load_bms(a.xlsx, cfg)
+        hourly = load_bms(args.xlsx, cfg)
 
     report = validate_hourly(hourly, nonneg_cols=("vdot1_l_s", "vdot2_l_s"))
     daily, n_dropped = daily_signature(hourly, cfg)
-    train, test = split_by_time(daily, v["baseline.test_fraction"])
+    train, test = split_by_time(daily, params["baseline.test_fraction"])
     model = BaselineDemandModel.from_config(cfg).fit(train, train["q_kw"])
-    f = model.fit_
-    dhw_kw, other_kw = dhw_split(f.q_base_kw, v["baseline.dhw_share_of_q_base"])
+    fit = model.fit_result
+    dhw_kw, other_base_kw = dhw_split(fit.q_base_kw, params["baseline.dhw_share_of_q_base"])
 
-    daily["q_pred_kw"] = predict_change_point(f, daily["t_out_c"])
+    daily["q_pred_kw"] = predict_change_point(fit, daily["t_out_c"])
     daily["split"] = "train"
     daily.loc[test.index, "split"] = "test"
     metrics = {}
     for name, part in daily.groupby("split"):
-        metrics[f"cv_rmse_{name}"] = cv_rmse(part["q_kw"], part["q_pred_kw"])
-        metrics[f"nmbe_{name}"] = nmbe(part["q_kw"], part["q_pred_kw"])
-    params = {"q_base_kw": f.q_base_kw, "ua_kw_per_k": f.ua_kw_per_k, "t_bal_c": f.t_bal_c,
-              "dhw_kw": dhw_kw, "other_base_kw": other_kw, "n_train_days": f.n_days,
-              "n_test_days": len(test), **metrics}
+        metrics[f"normalised_rmse_{name}"] = normalised_rmse(part["q_kw"], part["q_pred_kw"])
+        metrics[f"normalised_mean_bias_{name}"] = normalised_mean_bias(part["q_kw"],
+                                                                       part["q_pred_kw"])
+    results = {"q_base_kw": fit.q_base_kw, "ua_kw_per_k": fit.ua_kw_per_k,
+               "t_bal_c": fit.t_bal_c, "dhw_kw": dhw_kw, "other_base_kw": other_base_kw,
+               "n_train_days": fit.n_days, "n_test_days": len(test), **metrics}
 
-    a.out.mkdir(parents=True, exist_ok=True)
-    _write_csv(a.out / "baseline_fit.csv", note,
+    args.out.mkdir(parents=True, exist_ok=True)
+    _write_csv(args.out / "baseline_fit.csv", note,
                daily.rename(columns={"q_kw": "q_measured_kw"})
                [["t_out_c", "q_measured_kw", "q_pred_kw", "split"]])
-    _write_csv(a.out / "baseline_params.csv", note,
-               pd.Series(params, name="value").rename_axis("parameter").to_frame())
-    _plot(daily, f, note, a.out / "baseline_fit.png")
+    _write_csv(args.out / "baseline_params.csv", note,
+               pd.Series(results, name="value").rename_axis("parameter").to_frame())
+    _plot(daily, fit, note, args.out / "baseline_fit.png")
 
     print(note)
     print(f"rows={report.n_rows}  bad hours={int(hourly['bad_hour'].sum())}  "
           f"days kept={len(daily)}  days dropped={n_dropped}")
     print("validation flags:", *(report.flags or ["none"]), sep="\n  - ")
-    for k, val in params.items():
-        print(f"{k:>14} = {val:.4g}")
-    print(f"wrote {a.out}")
+    for name, value in results.items():
+        print(f"{name:>30} = {value:.4g}")
+    print(f"wrote {args.out}")
     return 0
 
 
 def _write_csv(path: Path, note: str, df: pd.DataFrame) -> None:
-    with path.open("w", newline="") as fh:
-        fh.write(f"# {note}\n")
-        df.to_csv(fh)
+    with path.open("w", newline="") as csv_file:
+        csv_file.write(f"# {note}\n")
+        df.to_csv(csv_file)
 
 
-def _plot(daily: pd.DataFrame, f, note: str, path: Path) -> None:
-    fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(9, 9))
+def _plot(daily: pd.DataFrame, fit, note: str, path: Path) -> None:
+    fig, (ax_signature, ax_timeline) = plt.subplots(2, 1, figsize=(9, 9))
     for name, part in daily.groupby("split"):
-        ax1.scatter(part["t_out_c"], part["q_kw"], s=12, label=name)
-    t = pd.Series(sorted(daily["t_out_c"]))
-    ax1.plot(t, predict_change_point(f, t), "k-", label="fit")
-    ax1.set(xlabel="Daily mean outdoor temperature (°C)", ylabel="Daily mean heat (kW)")
-    ax1.legend()
+        ax_signature.scatter(part["t_out_c"], part["q_kw"], s=12, label=name)
+    t_out_sorted_c = pd.Series(sorted(daily["t_out_c"]))
+    ax_signature.plot(t_out_sorted_c, predict_change_point(fit, t_out_sorted_c), "k-",
+                      label="fit")
+    ax_signature.set(xlabel="Daily mean outdoor temperature (°C)",
+                     ylabel="Daily mean heat (kW)")
+    ax_signature.legend()
     dates = pd.to_datetime(daily.index)
-    ax2.plot(dates, daily["q_kw"], ".", label="measured")
-    ax2.plot(dates, daily["q_pred_kw"], "-", label="predicted")
-    ax2.set(ylabel="Daily mean heat (kW)")
-    ax2.legend()
+    ax_timeline.plot(dates, daily["q_kw"], ".", label="measured")
+    ax_timeline.plot(dates, daily["q_pred_kw"], "-", label="predicted")
+    ax_timeline.set(ylabel="Daily mean heat (kW)")
+    ax_timeline.legend()
     fig.suptitle(f"Change-point baseline\n{note}", fontsize=9)
     fig.tight_layout()
     fig.savefig(path, dpi=150)

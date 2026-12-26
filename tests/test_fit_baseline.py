@@ -16,9 +16,9 @@ def test_synthetic_run_writes_outputs_and_recovers_the_law(tmp_path):
         assert (tmp_path / name).read_text().splitlines()[0] == f"# {note}"
     assert (tmp_path / "baseline_fit.png").stat().st_size > 0
 
-    p = pd.read_csv(tmp_path / "baseline_params.csv", comment="#", index_col=0)["value"]
+    params = pd.read_csv(tmp_path / "baseline_params.csv", comment="#", index_col=0)["value"]
     # The synthetic export is generated from Q_base 50 kW, UA 20 kW/K, T_bal 15 degC.
-    assert p["q_base_kw"] == pytest.approx(50, rel=0.02)
-    assert p["ua_kw_per_k"] == pytest.approx(20, rel=0.02)
-    assert p["t_bal_c"] == pytest.approx(15, abs=0.2)
-    assert p["dhw_kw"] + p["other_base_kw"] == pytest.approx(p["q_base_kw"])
+    assert params["q_base_kw"] == pytest.approx(50, rel=0.02)
+    assert params["ua_kw_per_k"] == pytest.approx(20, rel=0.02)
+    assert params["t_bal_c"] == pytest.approx(15, abs=0.2)
+    assert params["dhw_kw"] + params["other_base_kw"] == pytest.approx(params["q_base_kw"])

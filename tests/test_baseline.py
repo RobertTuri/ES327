@@ -7,11 +7,11 @@ import pytest
 from waste_heat_model.baseline.model import (
     BaselineDemandModel,
     ChangePointFit,
-    cv_rmse,
     daily_signature,
     dhw_split,
     fit_change_point,
-    nmbe,
+    normalised_mean_bias,
+    normalised_rmse,
     predict_change_point,
     split_by_time,
     t_bal_grid,
@@ -37,11 +37,11 @@ def test_grid_from_config():
 
 
 def test_worked_example_fit_is_exact():
-    f = fit_change_point(T_EX, Q_EX, GRID)
-    assert f.q_base_kw == pytest.approx(50)
-    assert f.ua_kw_per_k == pytest.approx(20)
-    assert f.t_bal_c == pytest.approx(15)
-    assert f.sse == pytest.approx(0, abs=1e-9) and f.n_days == 4
+    fit = fit_change_point(T_EX, Q_EX, GRID)
+    assert fit.q_base_kw == pytest.approx(50)
+    assert fit.ua_kw_per_k == pytest.approx(20)
+    assert fit.t_bal_c == pytest.approx(15)
+    assert fit.sum_squared_error_kw2 == pytest.approx(0, abs=1e-9) and fit.n_days == 4
 
 
 def test_worked_example_predict_at_zero():
@@ -50,8 +50,8 @@ def test_worked_example_predict_at_zero():
 
 
 def test_flat_data_gives_no_heating_slope():
-    f = fit_change_point(T_EX, [80.0] * 4, GRID)
-    assert f.ua_kw_per_k == pytest.approx(0, abs=1e-9) and f.q_base_kw == pytest.approx(80)
+    fit = fit_change_point(T_EX, [80.0] * 4, GRID)
+    assert fit.ua_kw_per_k == pytest.approx(0, abs=1e-9) and fit.q_base_kw == pytest.approx(80)
 
 
 def test_best_on_grid_edge_warns():
@@ -60,9 +60,9 @@ def test_best_on_grid_edge_warns():
 
 
 def test_metrics_worked_example():
-    # measured [100, 200], predicted [90, 190]: RMSE 10, mean 150 -> 0.0667; NMBE 20/300
-    assert cv_rmse([100, 200], [90, 190]) == pytest.approx(10 / 150)
-    assert nmbe([100, 200], [90, 190]) == pytest.approx(20 / 300)
+    # measured [100, 200], predicted [90, 190]: RMSE 10, mean 150 -> 0.0667; bias 20/300
+    assert normalised_rmse([100, 200], [90, 190]) == pytest.approx(10 / 150)
+    assert normalised_mean_bias([100, 200], [90, 190]) == pytest.approx(20 / 300)
 
 
 def test_dhw_split_worked_example():
@@ -97,9 +97,9 @@ def test_recovers_known_law_from_synthetic_bms():
     df = bms_frame(make_synthetic_bms(**PROPS, days=60, noise_frac=0.05, seed=1), CFG)
     daily, _ = daily_signature(df, CFG)
     model = BaselineDemandModel.from_config(CFG).fit(daily, daily["q_kw"])
-    f = model.fit_
-    assert f.q_base_kw == pytest.approx(50, rel=0.05)
-    assert f.ua_kw_per_k == pytest.approx(20, rel=0.05)
-    assert f.t_bal_c == pytest.approx(15, abs=0.3)
+    fit = model.fit_result
+    assert fit.q_base_kw == pytest.approx(50, rel=0.05)
+    assert fit.ua_kw_per_k == pytest.approx(20, rel=0.05)
+    assert fit.t_bal_c == pytest.approx(15, abs=0.3)
     pred = model.predict(daily).heat_demand_kw
-    assert cv_rmse(daily["q_kw"], pred) < 0.05
+    assert normalised_rmse(daily["q_kw"], pred) < 0.05
