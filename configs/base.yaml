@@ -76,7 +76,10 @@ baseline:
   t_bal_grid_max_c:        {value: 20,   unit: degC, source: "B3: balance-temperature search range (decision 0002)", status: placeholder}
   t_bal_grid_step_k:       {value: 0.1,  unit: K,    source: "B3: balance-temperature search step (decision 0002)", status: placeholder}
   min_good_hours_per_day:  {value: 20,   unit: h,    source: "B4: a day with fewer good hours is dropped (decision 0003)", status: placeholder}
-  test_fraction:           {value: 0.25, unit: "-",  source: "B5: last block of days held out for testing (decisions 0002, 0004)", status: placeholder}
+  test_fraction:           {value: 0.25, unit: "-",  source: "B5: forecast stress test, last block of days held out (decisions 0002, 0004)", status: placeholder}
+  holdout_every_n_weeks:   {value: 4,    unit: "-",  source: "B6: blocked-weeks test, every n-th week held out (main score, decision 0002)", status: placeholder}
+  holdout_offset:          {value: 0,    unit: "-",  source: "B6: which week of each n is held out (week 0 = the first 7 days of data)", status: placeholder}
+  holdout_buffer_days:     {value: 1,    unit: d,    source: "B7: days either side of a test week used by neither train nor test", status: placeholder}
 
 heating_system:
   lthw_flow_c:       {value: 70,   unit: degC, source: "JLR data pack, Summary tab", status: placeholder}

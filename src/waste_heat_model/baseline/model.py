@@ -11,7 +11,8 @@ T_bal is found by grid search; Q_base and UA by least squares at each grid point
 Q_base holds the hot-water (DHW) load as well as losses and any other constant load
 (assumption B1); `dhw_split` reports the DHW share of it. The fit is calibrated on measured
 LTHW heat from the two metered circuits, which are assumed to cover all the heating (B2), over
-one heating season (decision 0004).
+one year of data (decision 0004). It is scored twice (decision 0002): on blocked weeks spread
+through the year (main score) and on the last block of days (forecast stress test).
 
 Acceptance: ASHRAE Guideline 14 CV(RMSE)/NMBE limits are commonly used; verify the current
 thresholds and the degrees-of-freedom convention from the guideline itself before quoting them.
@@ -133,6 +134,32 @@ def split_by_time(daily: pd.DataFrame, test_fraction: float):
     daily = daily.sort_index()
     n_test = max(1, math.ceil(len(daily) * test_fraction))
     return daily.iloc[:-n_test], daily.iloc[-n_test:]
+
+
+def day_numbers(dates, first_day) -> np.ndarray:
+    """Whole days since first_day, for local dates (the daily index) or local timestamps."""
+    return (pd.to_datetime(dates).normalize() - pd.Timestamp(first_day)).days.to_numpy()
+
+
+def near_days(day_no, target_day_no, buffer_days: int) -> np.ndarray:
+    """True where a day is within buffer_days of any target day (the targets themselves too)."""
+    offsets = np.arange(-buffer_days, buffer_days + 1)
+    return np.isin(np.asarray(day_no)[:, None] + offsets, target_day_no).any(axis=1)
+
+
+def split_blocked_weeks(daily: pd.DataFrame, cfg: dict):
+    """Every n-th week tests, the rest trains, buffer days dropped (B6, B7; decision 0002).
+
+    Weeks are counted in 7-day blocks from the first day of data. A train day within
+    holdout_buffer_days of a test day is in neither set, so heat stored in the building
+    doesn't carry a training day's conditions into a test day.
+    """
+    v = values(cfg)
+    daily = daily.sort_index()
+    day_no = day_numbers(daily.index, daily.index[0])
+    is_test = (day_no // 7) % v["baseline.holdout_every_n_weeks"] == v["baseline.holdout_offset"]
+    is_train = ~near_days(day_no, day_no[is_test], v["baseline.holdout_buffer_days"])
+    return daily[is_train], daily[is_test]
 
 
 def dhw_split(q_base_kw: float, dhw_share: float) -> tuple[float, float]:
