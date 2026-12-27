@@ -67,7 +67,7 @@ Sponsor data never enters this repo. Spreadsheets, everything in `data/` except
 configs/      parameters (base.yaml) and scenario overrides
 data/         synthetic data; anything else here is local only
 docs/         assumptions, decisions, requirements, data register, emitter design note, AI-use log
-legacy/       archived code: economics functions and the original scaffold
+legacy/       archived code: economics functions, original scaffold, Monte Carlo placeholder
 scripts/      entry points; also matlab/ and notebooks/
 src/          the waste_heat_model package
 tests/        pytest suite
