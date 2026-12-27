@@ -1,8 +1,8 @@
 # Assumptions register
 
 One row per assumption. Every YAML `source` string starts with the ID of its row here.
-ID prefixes: `P` properties and data checks, `B` baseline/demand, `S` scenarios and Monte
-Carlo (more prefixes come with the
+ID prefixes: `P` properties and data checks, `B` baseline/demand, `M` hourly ML model, `S`
+scenarios and Monte Carlo (more prefixes come with the
 full register: `D` data centre, `E` emitters, `H` heating system, `HP` heat pump, `C` carbon,
 `F` finance). P1 and P2 are reserved for cp of water and air when the existing YAML rows are
 moved onto IDs.
@@ -26,3 +26,10 @@ Status follows `configs/base.yaml`: placeholder, mock, sponsor, literature, deri
 | S3 | `mc.n_samples`, `mc.seed` | 1000, 0 | – | placeholder | `scripts/run_monte_carlo.py` | Latin hypercube sampling; fixed seed so runs repeat exactly | Convergence: do P5/P50/P95 settle by 1000 runs? |
 | S4 | – (method) | inputs sampled independently | – | placeholder | `scenarios/monte_carlo.py` (`sample_inputs`) | No correlation data. Known weakness: gas and electricity prices move together | Decision 0007 |
 | S5 | `mc.summary_quantiles` | 0.05, 0.5, 0.95 | – | placeholder | `scripts/run_monte_carlo.py` (`mc_summary.csv`) | Reporting choice: P5 / P50 / P95 per KPI | Agree the reported band with the supervisor |
+| M1 | – (scope) | weather + calendar inputs only | – | placeholder | `ml/hourly.py` (`features`) | No measured heat or BMS-only signal is an input, so the model runs on a design weather year for projections | – |
+| M2 | – (method) | change-point law at the local-day mean temperature, flat over the day | – | placeholder | `ml/hourly.py` (`physics_kw`) | The physics term keeps the daily baseline's energy; the ML adds only the within-day shape | – |
+| M3 | `ml.holiday_dates` | 8 dates in 2025 | date | placeholder | `ml/hourly.py` (`features`, `week_slot`) | England and Wales bank holidays 2025 (gov.uk/bank-holidays); holidays use the Sunday profile | Building closure days (e.g. Christmas shutdown): confirm with facilities |
+| M4 | `ml.cv_folds` | 3 | – | placeholder | `ml/hourly.py` (`expanding_window_folds`) | Inner settings search for the forecast split; the blocked split uses one fold per remaining week group | – |
+| M5 | `ml.min_rel_improvement` | 0.10 | – | placeholder | `ml/hourly.py` (`select_model`) | M2 must beat the better of M0 and M1 by 10 % of CV(RMSE) on blocked weeks, with no worse NMBE, or the simpler model is used | Is 10 % a defensible margin? Decision 0006 |
+| M6 | `ml.hgb_grid` | max_iter {100, 300}, max_leaf_nodes {7, 15}, learning_rate {0.05, 0.1} | – | placeholder | `ml/hourly.py` (`fit_trees`) | Small grid on purpose for ~6k training hours; scikit-learn HistGradientBoostingRegressor, monotonic constraint on the three temperature inputs, early stopping off (it would shuffle) | Decision 0006 |
+| M7 | `ml.seed` | 0 | – | placeholder | `ml/hourly.py` (`fit_trees`) | Fixed seed so training repeats exactly | – |

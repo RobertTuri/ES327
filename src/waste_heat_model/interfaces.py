@@ -10,7 +10,8 @@ import pandas as pd
 
 @dataclass
 class DemandResult:
-    """Host-building heat demand (kW), indexed like the input weather (daily in baseline v0)."""
+    """Host-building heat demand (kW), indexed like the input weather: daily from the
+    change-point baseline, hourly from `ml.hourly.hourly_demand`."""
     heat_demand_kw: pd.Series
 
 

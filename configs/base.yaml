@@ -109,3 +109,11 @@ mc:
   n_samples:         {value: 1000, unit: "-", source: "S3: Latin hypercube sample size; check with the convergence plot (decision 0007)", status: placeholder}
   seed:              {value: 0,    unit: "-", source: "S3: fixed seed so runs repeat exactly", status: placeholder}
   summary_quantiles: {value: [0.05, 0.5, 0.95], unit: "-", source: "S5: P5 / P50 / P95 reported per KPI", status: placeholder}
+
+# Hourly residual model on top of the change-point baseline (box 2, ml/hourly.py).
+ml:
+  holiday_dates:       {value: ["2025-01-01", "2025-04-18", "2025-04-21", "2025-05-05", "2025-05-26", "2025-08-25", "2025-12-25", "2025-12-26"], unit: date, source: "M3: England and Wales bank holidays 2025, gov.uk/bank-holidays; building closure days not yet known (confirm with facilities)", status: placeholder}
+  cv_folds:            {value: 3,    unit: "-", source: "M4: expanding-window folds for the forecast split; the blocked split uses one fold per remaining week group", status: placeholder}
+  min_rel_improvement: {value: 0.10, unit: "-", source: "M5: M2 must beat the better of M0 and M1 by this share of CV(RMSE)", status: placeholder}
+  hgb_grid:            {value: {max_iter: [100, 300], max_leaf_nodes: [7, 15], learning_rate: [0.05, 0.1]}, unit: "-", source: "M6: boosted-tree settings searched by inner cross-validation; small on purpose", status: placeholder}
+  seed:                {value: 0,    unit: "-", source: "M7: fixed seed so training repeats exactly", status: placeholder}
