@@ -10,6 +10,7 @@ from waste_heat_model.baseline.model import (
     daily_signature,
     dhw_split,
     fit_change_point,
+    hourly_residual_kw,
     normalised_mean_bias,
     normalised_rmse,
     predict_change_point,
@@ -103,3 +104,18 @@ def test_recovers_known_law_from_synthetic_bms():
     assert fit.t_bal_c == pytest.approx(15, abs=0.3)
     pred = model.predict(daily).heat_demand_kw
     assert normalised_rmse(daily["q_kw"], pred) < 0.05
+
+
+def test_hourly_residual_worked_example():
+    # Day mean 5 degC -> 50 + 10 * (15 - 5) = 150 kW; measured 180 kW at 09:00 -> +30 kW.
+    hours = pd.date_range("2026-01-05", periods=24, freq="h", tz="Europe/London")
+    hourly = pd.DataFrame({"t_out_c": [4.0, 6.0] * 12, "q_kw": 150.0, "bad_hour": False},
+                          index=hours.tz_convert("UTC"))
+    hourly.loc[hours[9], "q_kw"] = 180.0
+    hourly.loc[hours[2:4], ["t_out_c", "q_kw", "bad_hour"]] = [40.0, 0.0, True]
+    fit = ChangePointFit(q_base_kw=50, ua_kw_per_k=10, t_bal_c=15, sum_squared_error_kw2=0,
+                         n_days=1)
+    residual_kw = hourly_residual_kw(hourly, fit)
+    assert len(residual_kw) == 22
+    assert residual_kw[hours[9]] == pytest.approx(30)
+    assert residual_kw.drop(hours[9]).to_numpy() == pytest.approx(0)
