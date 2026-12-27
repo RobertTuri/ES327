@@ -108,7 +108,7 @@ BMS, config   heat load, kW            emitters accept, °C/hour        gas, ele
 | 2 Demand | `baseline/model.py`: change-point fit, daily signature, time split, DHW split; `normalised_rmse` (CV(RMSE)), `normalised_mean_bias` (NMBE) | v0 built on synthetic data, `scripts/fit_baseline.py` (20 Dec); needs Rob's real-data run |
 | 3 Heating | `physics/emitters.py`: eq. 1–3, `emitter_output_kw`, `load_emitters` (4 types, AHU ε derived from its rating point) | eq. 4–6 stubs; no box 3 → 4 interface yet |
 | 4 Recovery | `recovery/options.py`: `HeatPumpToLTHW` stub; `physics/thermo.py` has COP helpers | stub |
-| 5 Evaluation | `scenarios/runner.py` stub; economics archived in `legacy/` | stub |
+| 5 Evaluation | `scenarios/runner.py`: `status_quo_gas`, `run_all` stub; `scenarios/monte_carlo.py`: sampling between the three scenarios (Gate 1 stretch, 27 Dec, Rob to review); economics archived in `legacy/` | Monte Carlo mechanics built early; `run_all` stub |
 | Contracts | `interfaces.py`: `DemandResult`, `OptionResult` | needs `HeatingSystemResult` |
 
 Emitter design note: `docs/emitters_design.md` (equations 1–6, tests, later extensions).
@@ -224,5 +224,6 @@ git config core.hooksPath .githooks                     # once per clone: blocks
 ruff check src
 pytest
 python scripts\fit_baseline.py --synthetic                # or a path to the BMS export
+python scripts\run_monte_carlo.py --synthetic             # or a path to the BMS export
 python scripts\emitter_curves.py --scenario central     # once it exists
 ```

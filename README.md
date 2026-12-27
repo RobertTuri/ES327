@@ -38,7 +38,7 @@ Solid outline: works. Dashed: partly built. Dotted: stub.
 | 2 Demand | `baseline/model.py` | v0 works on synthetic data: change-point energy signature on daily means. Real-data run to do |
 | 3 Heating system | `physics/emitters.py` | Emitter output works for four types. Return temperature, minimum flow temperature and mixed circuits to do |
 | 4 Recovery options | `recovery/options.py`, `physics/thermo.py` | COP equations exist; the heat-pump option is a stub |
-| 5 Evaluation | `scenarios/runner.py` | Stub. NPV and payback functions are parked in `legacy/economics/` |
+| 5 Evaluation | `scenarios/runner.py`, `scenarios/monte_carlo.py` | Status-quo gas KPI and Monte Carlo sampling between the three scenarios work (Gate 1 stretch). `run_all` is a stub; NPV and payback functions are parked in `legacy/economics/` |
 | ML | `ml/` | Not started; see `ml/README.md` for the open question |
 
 `interfaces.py` holds the data contracts between boxes.
@@ -51,7 +51,10 @@ Solid outline: works. Dashed: partly built. Dotted: stub.
   `placeholder` or `mock` value is loaded, the outputs of `fit_baseline.py` carry a warning line.
   Strict mode refuses to load placeholders.
 - **Reasons** behind the assumptions are in `docs/assumptions.md`, linked by ID (e.g. `B1`).
-  So far it covers the baseline and the BMS loader; the other parameters have no ID yet.
+  So far it covers the baseline, the BMS loader and the Monte Carlo method; the other
+  parameters have no ID yet.
+- **Ranges** for Monte Carlo come straight from the three scenario files: a parameter is
+  sampled only if its value differs between them.
 - **Design choices** are in `docs/decisions/`, and requirements in `docs/requirements.md`.
 
 ## Sponsor data
@@ -89,6 +92,7 @@ The last command writes the fitted parameters, daily predictions and a plot to `
 | Script | What it does |
 |---|---|
 | `fit_baseline.py` | Fits the baseline to a BMS export, or to synthetic data with `--synthetic` |
+| `run_monte_carlo.py` | Samples between the three scenario files and writes KPI ranges and a sensitivity (tornado) chart; also has `--synthetic` |
 | `ingest.py` | Checks the sponsor gas data and saves it as Parquet; also has `--synthetic` |
 | `explore_bms.py` | Exploratory plots of the BMS export; needs the sponsor file |
 
