@@ -1,6 +1,5 @@
-# Verifying emitters for now
+"""Box 3: emitter models and the emitters loaded from the register."""
 
-import numpy as np
 import pytest
 
 from waste_heat_model.config import load_config, values
@@ -8,25 +7,10 @@ from waste_heat_model.physics.emitters import (
     CP_AIR_KJ_PER_KG_K,
     Emitter,
     EmitterType,
-    NominalConditions,
     emitter_output_kw,
     load_emitters,
 )
 from waste_heat_model.physics.thermo import CP_WATER_KJ_PER_KG_K
-
-
-# TBD: bring out of legacy/ from the folders and test imports work
-"""
-from waste_heat_model.physics.thermo import (
-    cop_carnot_heating,
-    cop_heating,
-    fabric_vent_loss_kw,
-    water_heat_flow_kw,
-)
-"""
-
-
-# --- Emitters from config ---------------------------------------------------------------------
 
 # What base.yaml should give right now. Adding or removing a type means changing this on purpose.
 CONFIGURED_TYPES = {
@@ -54,9 +38,6 @@ def test_rated_output_at_rating_point(scenario):
         n = e.nominal
         q_kw = emitter_output_kw(e, n.t_flow_nom_c, n.t_return_nom_c, n.t_room_nom_c)
         assert q_kw == pytest.approx(e.fan_speed_factor * e.q_nom_kw)
-
-
-# --- Worked examples (same numbers as the hand calcs in chat / the design note) -------------
 
 
 def _central():
@@ -90,4 +71,3 @@ def test_code_constants_match_register():
     v = values(load_config())
     assert v["properties.cp_water_kj_per_kg_k"] == CP_WATER_KJ_PER_KG_K
     assert v["properties.cp_air_kj_per_kg_k"] == CP_AIR_KJ_PER_KG_K
-

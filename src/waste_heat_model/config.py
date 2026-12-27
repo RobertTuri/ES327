@@ -17,7 +17,6 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 CONFIG_DIR = REPO_ROOT / "configs"
 LEAF_KEYS = {"value", "unit", "source", "status"}
 
-
 # Statuses that are allowed to run but must be flagged on every output.
 UNVERIFIED_STATUSES = ("mock", "placeholder")
 
@@ -98,4 +97,3 @@ def provenance_note(flat: dict[str, dict]) -> str:
         return "All inputs verified."
     counts = ", ".join(f"{len(keys)} {status}" for status, keys in flags.items())
     return f"UNVERIFIED INPUTS ({counts}): not for reporting."
-

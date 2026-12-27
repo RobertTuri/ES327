@@ -1,10 +1,4 @@
-"""System interfaces: the contract between subsystems (your SE architecture in code).
-
-Inputs/outputs are fixed here so baseline, recovery options, ML surrogate and the
-scenario runner can be developed and verified independently. The implementations are
-yours: each stub raises NotImplementedError until you decide the method (log it in
-docs/decisions/).
-"""
+"""Contracts between the boxes, so each one can be developed and verified independently."""
 
 from __future__ import annotations
 

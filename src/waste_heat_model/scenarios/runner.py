@@ -1,5 +1,5 @@
 """Runs options across conservative/central/optimistic scenarios and collects KPIs
-(primary energy, CO2e, CAPEX, payback, break-even). Monte Carlo extension* (Gate 1)
+(primary energy, CO2e, CAPEX, payback, break-even). Monte Carlo (Gate 1)
 would sample assumption ranges here instead of three fixed scenarios.
 """
 

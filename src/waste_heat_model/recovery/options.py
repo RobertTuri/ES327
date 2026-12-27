@@ -1,6 +1,6 @@
-"""Waste-heat recovery options, one class per architecture you shortlist.
+"""Waste-heat recovery options, one class per architecture.
 
-Examples to evaluate (from the lit review, not yet decided):
+Candidates from the lit review, not yet decided:
   * water-source heat pump lifting ~30-35 degC CHW return to 70 degC LTHW flow
   * lower LTHW temperature (needs emitter check) to raise COP
   * thermal storage buffer; free cooling in cold weather (JLR ask #3)

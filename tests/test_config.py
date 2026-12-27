@@ -41,7 +41,6 @@ def test_provenance_note_when_everything_is_verified():
     assert provenance_note(flat) == "All inputs verified."
 
 
-
 def test_local_overrides_apply_only_when_asked(tmp_path):
     (tmp_path / "base.yaml").write_text(
         (CONFIG_DIR / "base.yaml").read_text(encoding="utf-8"), encoding="utf-8")

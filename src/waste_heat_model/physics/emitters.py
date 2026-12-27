@@ -3,8 +3,7 @@
 Units: degC, kW, kg/s, cp in kJ/(kg K), same as thermo.py.
 
 The point of this module is to answer one question for the recovery options: how cool can
-the heating flow run and still meet the building's load? Each emitter type gets its own
-model, picked by a match on its type.
+the heating flow run and still meet the building's load?
 """
 
 from __future__ import annotations
@@ -21,13 +20,13 @@ from waste_heat_model.physics.thermo import CP_WATER_KJ_PER_KG_K, water_heat_flo
 # so we fall back to its limit instead.
 _EQUAL_TOL_K = 1e-9
 
-# Specific heat of air. Textbook value, still to check against my property source.
+# Textbook value, still to check against a property source.
 # Mirrors properties.cp_air_kj_per_kg_k in configs/base.yaml (a test keeps the two equal).
 CP_AIR_KJ_PER_KG_K = 1.005
 
 
 class EmitterType(Enum):
-    """The emitter kinds I expect in the Triangle. Strings match the YAML config keys."""
+    """Emitter kinds expected in the building. Strings match the YAML config keys."""
 
     RADIATOR = "radiator"
     FAN_COIL = "fan_coil"
@@ -44,7 +43,6 @@ class NominalConditions:
     t_room_nom_c: float
 
     def __post_init__(self) -> None:
-        # A rating point only makes sense if the water cools down towards the room.
         if not self.t_flow_nom_c > self.t_return_nom_c > self.t_room_nom_c:
             raise ValueError("Nominal conditions need t_flow > t_return > t_room.")
 
@@ -63,21 +61,16 @@ class Emitter:
     q_nom_kw: float  # total rated output at the nominal conditions
     n_exp: float  # emitter exponent: ~1.3 radiators, ~1.0 fan coils (both to verify)
     nominal: NominalConditions
-    # The next three only matter for some types, so they default to "not used".
     fan_speed_factor: float = 1.0  # fan coils: output relative to rated fan speed
     effectiveness: float | None = None  # AHU coils: fraction of the maximum heat transfer
     m_dot_air_kg_s: float | None = None  # AHU coils: air mass flow through the coil
 
 
-# --- Equations ----------------------------------------------------------------------------
-
-
 def lmtd_excess(t_flow_c, t_return_c, t_room_c):
     """Equation 1: dT_lm = (T_f - T_r) / ln((T_f - T_i) / (T_r - T_i)).
 
-    The water cools along the emitter, so its excess over the room shrinks exponentially.
-    The log-mean is the average that gets that right. Only valid for T_f >= T_r > T_i;
-    anything else comes back as NaN rather than crashing the whole year's run.
+    The water cools along the emitter, so its excess over the room shrinks exponentially;
+    the log-mean is the matching average. Only valid for T_f >= T_r > T_i; other hours are NaN.
     """
     t_f, t_r, t_i = np.broadcast_arrays(
         *(np.asarray(x, dtype=float) for x in (t_flow_c, t_return_c, t_room_c))
@@ -101,7 +94,7 @@ def _characteristic_kw(emitter: Emitter, t_flow_c, t_return_c, t_room_c):
     """Equation 2: Q = Q_nom * (dT_lm / dT_lm_nom)^n.
 
     Scales the rated output away from the rating point. Used by radiators, underfloor and
-    fan coils. Zero when the flow isn't warmer than the room.
+    fan coils. Zero when the flow is not warmer than the room.
     """
     t_f = np.asarray(t_flow_c, dtype=float)
     t_i = np.asarray(t_room_c, dtype=float)
@@ -152,16 +145,12 @@ def balance_residual_kw(
 ):
     """What the emitter gives out minus what the water gives up (equation 2 minus 3).
 
-    At the real operating point these match, so this is zero. solve_return_temp_c will
-    search for the return temperature that makes it zero.
+    Zero at the real operating point, which is what solve_return_temp_c will search for.
     """
     q_emitter_kw = emitter_output_kw(emitter, t_flow_c, t_return_c, t_room_c)
     q_water_kw = water_heat_flow_kw(m_dot_kg_s, t_flow_c, t_return_c, cp)
     return q_emitter_kw - q_water_kw
 
-#
-#  Loading from config
-#
 
 # Fields only some types use. If the YAML leaves them out, the Emitter defaults apply.
 _OPTIONAL_FIELDS = ("fan_speed_factor", "effectiveness", "m_dot_air_kg_s")
@@ -180,7 +169,7 @@ def load_emitters(flat_cfg: dict[str, dict]) -> dict[EmitterType, Emitter]:
     """
     v = values(flat_cfg)
     prefix = "emitters."
-    # Type names in the order they appear in the YAML, e.g. "emitters.radiator.n_exp" -> "radiator"
+    # "emitters.radiator.n_exp" -> "radiator"
     names = dict.fromkeys(k.split(".")[1] for k in v if k.startswith(prefix))
 
     emitters: dict[EmitterType, Emitter] = {}
@@ -209,8 +198,7 @@ def load_emitters(flat_cfg: dict[str, dict]) -> dict[EmitterType, Emitter]:
     return emitters
 
 
-# --- Still to do (see design note) --------------------------------------------------------
-
+# Equations 4-6 are specified in the design note and not implemented yet.
 
 def solve_return_temp_c(emitter: Emitter, t_flow_c, m_dot_kg_s, t_room_c):
     """Equation 4: find t_return_c where balance_residual_kw is zero (scipy brentq)."""
