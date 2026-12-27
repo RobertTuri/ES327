@@ -3,6 +3,7 @@
 import re
 import shutil
 import subprocess
+import sys
 
 import numpy as np
 import pandas as pd
@@ -15,7 +16,7 @@ from waste_heat_model.baseline.model import (
     normalised_rmse,
     split_by_time,
 )
-from waste_heat_model.config import REPO_ROOT, load_config, values
+from waste_heat_model.config import REPO_ROOT, load_config, provenance_note, values
 from waste_heat_model.data.bms import bms_frame
 from waste_heat_model.data.synthetic import make_synthetic_bms
 from waste_heat_model.ml.hourly import (
@@ -268,3 +269,16 @@ def test_monte_carlo_may_not_sample_training_settings():
     check_training_keys_fixed(["economics.gas_price_gbp_per_kwh", "baseline.dhw_share_of_q_base"])
     with pytest.raises(ValueError, match="baseline.holdout_every_n_weeks"):
         check_training_keys_fixed(["baseline.holdout_every_n_weeks"])
+
+
+def test_fit_ml_script_writes_only_tagged_csv_and_png(tmp_path):
+    script = REPO_ROOT / "scripts" / "fit_ml.py"
+    subprocess.run([sys.executable, str(script), "--synthetic", "--out", str(tmp_path)],
+                   check=True, capture_output=True)
+    note = "SYNTHETIC DATA. " + provenance_note(CFG)
+    assert (tmp_path / "ml_metrics.csv").read_text().splitlines()[0] == f"# {note}"
+    assert {p.name for p in tmp_path.iterdir()} == {
+        "ml_metrics.csv", "ml_week_profile.png", "ml_feature_importance.png", "ml_test_week.png"}
+    scores = pd.read_csv(tmp_path / "ml_metrics.csv", comment="#", index_col=[0, 1])
+    assert set(scores.index) == {(split, model) for split in ("blocked", "forecast")
+                                 for model in ("M0", "M1", "M2")}

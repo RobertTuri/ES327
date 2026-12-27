@@ -56,6 +56,11 @@ def _bms_text(ts_local: pd.DatetimeIndex) -> list[str]:
     return texts
 
 
+# Invented demo year for scripts run with --synthetic: a full year with a weekday occupancy
+# block, so the blocked-weeks and forecast splits both have data.
+DEMO_YEAR = dict(start="2025-01-01", days=365, schedule_kw=30.0, noise_frac=0.05)
+
+
 def make_synthetic_bms(*, rho_kg_m3: float, cp_kj_per_kg_k: float, start: str = "2025-10-01",
                        days: int = 60, seed: int = 0, q_base_kw: float = 50.0,
                        ua_kw_per_k: float = 20.0, t_bal_c: float = 15.0,
