@@ -115,6 +115,17 @@ def predict_change_point(fit: ChangePointFit, t_out_c) -> np.ndarray:
                                                      0, None)
 
 
+def hourly_residual_kw(hourly: pd.DataFrame, fit: ChangePointFit) -> pd.Series:
+    """Measured minus predicted heat for every good hour, on a UK-local index.
+
+    The prediction uses the local day's mean outdoor temperature over good hours, so each day's
+    residuals average to that day's residual in the daily fit.
+    """
+    good = hourly.loc[~hourly["bad_hour"], ["t_out_c", "q_kw"]].dropna().tz_convert(SITE_TZ)
+    t_out_day_c = good.groupby(good.index.date)["t_out_c"].transform("mean")
+    return good["q_kw"] - predict_change_point(fit, t_out_day_c)
+
+
 def split_by_time(daily: pd.DataFrame, test_fraction: float):
     """First block trains, last block tests. Never shuffled (decision 0002)."""
     if not 0 < test_fraction < 1:
