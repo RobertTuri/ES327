@@ -1,15 +1,11 @@
-"""Textbook building blocks. Each function states its equation so you can cite a source for it.
-
-These are deliberately simple, transparent forms. Which ones you use, and how you calibrate
-them, is a modelling decision for you to justify in the report (record it in docs/decisions/).
-"""
+"""Textbook heat-transfer and heat-pump equations, one per function."""
 
 from __future__ import annotations
 
 import numpy as np
 
 # Mirrors properties.cp_water_kj_per_kg_k in configs/base.yaml (a test keeps the two equal).
-CP_WATER_KJ_PER_KG_K = 4.18  # verify against your chosen property source
+CP_WATER_KJ_PER_KG_K = 4.18  # still to verify against a property source
 
 
 def fabric_vent_loss_kw(ua_kw_per_k, t_in_c, t_out_c):
@@ -18,16 +14,6 @@ def fabric_vent_loss_kw(ua_kw_per_k, t_in_c, t_out_c):
     UA lumps fabric (sum U*A) and ventilation (rho*cp*V*ACH/3600) conductances, in kW/K.
     """
     return np.clip(np.asarray(ua_kw_per_k) * (np.asarray(t_in_c) - np.asarray(t_out_c)), 0, None)
-
-
-def degree_hours(t_out_c, t_base_c):
-    """Heating degree-hours per step: max(T_base - T_out, 0)."""
-    return np.clip(t_base_c - np.asarray(t_out_c), 0, None)
-
-
-def heat_from_gas_kw(gas_kw, boiler_efficiency):
-    """Useful heat delivered = gas input * boiler efficiency."""
-    return np.asarray(gas_kw) * boiler_efficiency
 
 
 def water_heat_flow_kw(m_dot_kg_s, t_hot_c, t_cold_c, cp=CP_WATER_KJ_PER_KG_K):

@@ -1,4 +1,4 @@
-"""Baseline host-building heat-demand model (box 2, Demand). Milestone: validated 18 Dec.
+"""Baseline host-building heat-demand model (box 2, Demand).
 
 v0 model form (decision 0002): a change-point energy signature on DAILY means,
 
@@ -85,8 +85,7 @@ def fit_change_point(t_out_c, q_kw, grid_c) -> ChangePointFit:
     """Grid search over T_bal; least squares Q = a + b * max(T_bal - T_out, 0) at each point.
 
     Keeps the T_bal with the lowest sum of squared errors (the first one on a tie). Warns if
-    that T_bal is on an edge of the grid (widen the grid) or if UA comes out negative (no
-    physical meaning).
+    that T_bal is on an edge of the grid or if UA comes out negative (no physical meaning).
     """
     t_out_c, q_kw = np.asarray(t_out_c, float), np.asarray(q_kw, float)
     grid_c = np.asarray(grid_c, float)

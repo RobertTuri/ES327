@@ -1,7 +1,6 @@
 """Data-quality checks for an hourly time series. Returns a report; never alters the data.
 
-Cleaning decisions (drop, interpolate, cap) are yours to make and record in
-docs/data_register.md — this module only tells you what is there.
+Cleaning decisions (drop, interpolate, cap) are recorded in docs/data_register.md.
 """
 
 from __future__ import annotations
@@ -34,27 +33,27 @@ class ValidationReport:
 def validate_hourly(df: pd.DataFrame, nonneg_cols: tuple[str, ...] = ("gas_kwh",),
                     t_range: tuple[float, float] = (-25.0, 45.0)) -> ValidationReport:
     idx = df.index
-    dupes = int(idx.duplicated().sum())
+    n_duplicates = int(idx.duplicated().sum())
     expected = pd.date_range(idx.min().floor("h"), idx.max().ceil("h"), freq="h")
-    missing = int(len(expected.difference(idx.unique())))
+    n_missing = int(len(expected.difference(idx.unique())))
     steps = idx.to_series().diff().dropna()
-    non_hourly = int((steps != pd.Timedelta(hours=1)).sum())
-    nans = {c: int(df[c].isna().sum()) for c in df.columns}
-    negs = {c: int((df[c] < 0).sum()) for c in nonneg_cols if c in df}
+    n_non_hourly = int((steps != pd.Timedelta(hours=1)).sum())
+    nan_counts = {c: int(df[c].isna().sum()) for c in df.columns}
+    negative_counts = {c: int((df[c] < 0).sum()) for c in nonneg_cols if c in df}
 
     flags: list[str] = []
-    if dupes:
-        flags.append(f"{dupes} duplicate timestamps (check autumn DST change)")
-    if missing:
-        flags.append(f"{missing} missing hours (check spring DST change / logger gaps)")
-    if any(nans.values()):
-        flags.append(f"NaNs present: {nans}")
-    if any(negs.values()):
-        flags.append(f"negative values: {negs}")
+    if n_duplicates:
+        flags.append(f"{n_duplicates} duplicate timestamps (check autumn DST change)")
+    if n_missing:
+        flags.append(f"{n_missing} missing hours (check spring DST change / logger gaps)")
+    if any(nan_counts.values()):
+        flags.append(f"NaNs present: {nan_counts}")
+    if any(negative_counts.values()):
+        flags.append(f"negative values: {negative_counts}")
     if "t_out_c" in df:
-        lo, hi = t_range
-        n_out = int(((df["t_out_c"] < lo) | (df["t_out_c"] > hi)).sum())
-        if n_out:
-            flags.append(f"{n_out} outside temps outside {t_range} degC")
-    return ValidationReport(len(df), str(idx.min()), str(idx.max()), dupes, missing,
-                            nans, negs, non_hourly, flags)
+        t_min_c, t_max_c = t_range
+        n_out_of_range = int(((df["t_out_c"] < t_min_c) | (df["t_out_c"] > t_max_c)).sum())
+        if n_out_of_range:
+            flags.append(f"{n_out_of_range} outside temps outside {t_range} degC")
+    return ValidationReport(len(df), str(idx.min()), str(idx.max()), n_duplicates,
+                            n_missing, nan_counts, negative_counts, n_non_hourly, flags)
