@@ -100,3 +100,9 @@ economics:
   elec_price_gbp_per_kwh: {value: 0.20, unit: GBP/kWh, source: "TODO", status: placeholder}
   discount_rate:          {value: 0.07, unit: "-",     source: "TODO: ask JLR finance for hurdle rate", status: placeholder}
   lifetime_years:         {value: 20,   unit: years,   source: "TODO", status: placeholder}
+
+# Monte Carlo between the three scenario files (scenarios/monte_carlo.py, Gate 1 stretch).
+mc:
+  n_samples:         {value: 1000, unit: "-", source: "S3: Latin hypercube sample size; check with the convergence plot (decision 0007)", status: placeholder}
+  seed:              {value: 0,    unit: "-", source: "S3: fixed seed so runs repeat exactly", status: placeholder}
+  summary_quantiles: {value: [0.05, 0.5, 0.95], unit: "-", source: "S5: P5 / P50 / P95 reported per KPI", status: placeholder}

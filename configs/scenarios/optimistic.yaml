@@ -4,3 +4,9 @@ name: optimistic
 overrides:
   baseline:
     dhw_share_of_q_base: {value: 0.25, unit: "-", source: "B1: optimistic end of DHW share sensitivity range (invented round number)", status: placeholder}
+  heating_system:
+    boiler_efficiency: {value: 0.8, unit: "-", source: "S1: optimistic end of boiler efficiency range (invented round number, replace from lit review)", status: placeholder}
+  economics:
+    gas_price_gbp_per_kwh: {value: 0.08, unit: GBP/kWh, source: "S1: optimistic end of gas price range (invented round number, replace from lit review)", status: placeholder}
+  carbon:
+    gas_kgco2e_per_kwh: {value: 0.19, unit: kgCO2e/kWh, source: "S1: optimistic end of gas emission factor range (invented round number, replace from lit review)", status: placeholder}
