@@ -9,6 +9,14 @@ configs/local.yaml
 !data/synthetic/*.xlsx
 outputs/
 
+# Fitted models: learned from sponsor data, so never committed (ML spec R5)
+*.pkl
+*.pickle
+*.joblib
+*.skops
+*.onnx
+models/
+
 # Python
 __pycache__/
 *.py[cod]
