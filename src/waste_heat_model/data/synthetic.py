@@ -59,7 +59,8 @@ def _bms_text(ts_local: pd.DatetimeIndex) -> list[str]:
 def make_synthetic_bms(*, rho_kg_m3: float, cp_kj_per_kg_k: float, start: str = "2025-10-01",
                        days: int = 60, seed: int = 0, q_base_kw: float = 50.0,
                        ua_kw_per_k: float = 20.0, t_bal_c: float = 15.0,
-                       noise_frac: float = 0.0, bad_hours: bool = True) -> pd.DataFrame:
+                       noise_frac: float = 0.0, bad_hours: bool = True,
+                       schedule_kw: float = 0.0) -> pd.DataFrame:
     """Raw BMS-layout table whose heat follows a known change-point law (invented numbers).
 
     Each UK-local day gets a mean outdoor temperature (uniform 0-20 degC) plus a daily swing.
@@ -68,7 +69,8 @@ def make_synthetic_bms(*, rho_kg_m3: float, cp_kj_per_kg_k: float, start: str = 
     return temperatures, and the volume flow is solved from Q = rho * V_dot/1000 * cp * dT.
     rho and cp are passed in (from the YAML) so loader and generator use the same values.
     The index spans the 26 Oct 2025 clock change by default. A few deliberate bad hours are
-    added if `bad_hours`.
+    added if `bad_hours`. `schedule_kw` is added Monday to Friday 08:00-18:00 UK time: a known
+    occupancy shape for the hourly ML tests. With it, daily means no longer follow the law exactly.
     """
     rng = np.random.default_rng(seed)
     start_local = pd.Timestamp(start, tz="Europe/London")
@@ -79,8 +81,9 @@ def make_synthetic_bms(*, rho_kg_m3: float, cp_kj_per_kg_k: float, start: str = 
     day_number = (hours_local.normalize() - start_local).days.to_numpy()
     t_out_daily_c = rng.uniform(0.0, 20.0, days)[day_number]
     t_out_c = t_out_daily_c + 3.0 * np.sin(2 * np.pi * (hours_local.hour.to_numpy() - 9) / 24)
-    q_kw = (q_base_kw + ua_kw_per_k * np.clip(t_bal_c - t_out_daily_c, 0, None)) \
-        * (1 + rng.normal(0, noise_frac, len(hours_local)))
+    occupied = (hours_local.dayofweek < 5) & (hours_local.hour >= 8) & (hours_local.hour < 18)
+    q_kw = (q_base_kw + ua_kw_per_k * np.clip(t_bal_c - t_out_daily_c, 0, None)
+            + schedule_kw * occupied) * (1 + rng.normal(0, noise_frac, len(hours_local)))
 
     circuit_columns = []
     for share, t_flow_c, t_ret_c in ((0.6, 70.0, 60.0), (0.4, 65.0, 57.0)):
