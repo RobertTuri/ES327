@@ -1,6 +1,6 @@
 # Emitter module: design note
 
-Planned home: `src/twhr/physics/emitters.py`. Nothing is coded yet; this is the plan to build against.
+Code: `src/waste_heat_model/physics/emitters.py`. Equations 1–3 are implemented; 4–6 are still stubs.
 
 ## What it's for
 
@@ -17,14 +17,13 @@ Everything is already in `pyproject.toml`, so nothing new needs installing.
 | `numpy` | arrays, `np.log`, `np.where`, `np.expm1` | One call handles all 8760 hours; `np.where` handles the invalid cases without loops |
 | `scipy.optimize.brentq` | root-finding for the return temperature | Bracketed method: guaranteed to converge once the root is bracketed, no derivative needed |
 | `dataclasses` (stdlib) | frozen `NominalConditions`, `Emitter` | Bundles a type's rating data so it can't be changed by accident mid-run |
-| `pyyaml` via `twhr.config` | reads the `emitters:` block | Keeps numbers in `configs/base.yaml` with their source/status |
+| `pyyaml` via `waste_heat_model.config` | reads the `emitters:` block | Keeps numbers in `configs/base.yaml` with their source/status |
 | `pytest` | hand-calculable tests | Each equation gets a check you can do on paper |
 
 ## Conventions
 
 Same as `thermo.py`: units go in the variable names, heat is in **kW**, and cp is
 `CP_WATER_KJ_PER_KG_K` (4.18, register D4). Functions are stateless: arrays in, arrays out (S5).
-Note that the draft I pasted earlier in chat used W and J/kg·K, so switch it to kW.
 
 ## Variables
 
@@ -54,7 +53,7 @@ This is only valid when `t_flow_c >= t_return_c > t_room_c`; otherwise return Na
 return, use the limit `t_flow_c - t_room_c` to avoid 0/0.
 Check: 75/65/20 gives 10 / ln(55/45) = 49.83 K.
 
-**2. Emitter characteristic**: `emitter_output(...) -> q_emitter_kw`
+**2. Emitter characteristic**: `emitter_output_kw(...) -> q_emitter_kw`
 
     q_emitter_kw = q_nom_kw * (dt_lm_k / dt_lm_nom_k) ** n_exp
 
@@ -64,14 +63,14 @@ Returns 0 when `t_flow_c <= t_room_c`. Check: at nominal conditions it returns e
 
     q_water_kw = m_dot_kg_s * cp * (t_flow_c - t_return_c)
 
-**4. Operating point**: `solve_return_temp(...) -> t_return_c`
+**4. Operating point**: `solve_return_temp_c(...) -> t_return_c`
 
 Set `q_emitter_kw = q_water_kw` and solve for `t_return_c` in (`t_room_c`, `t_flow_c`]. The emitter side
 rises with `t_return_c` and the water side falls, so there is exactly one root; `brentq` finds it.
 Checks: at the nominal flow it recovers 65 °C, and for `n_exp = 1` it matches the closed form
 `t_return = t_room + (t_flow - t_room) * exp(-UA / (m_dot * cp))`.
 
-**5. Minimum flow temperature for a load**: `min_flow_temp_for_load(...) -> t_flow_min_c`
+**5. Minimum flow temperature for a load**: `min_flow_temp_for_load_c(...) -> t_flow_min_c`
 
 Once the load is fixed, both equations can be rearranged directly, so no solver is needed:
 
@@ -106,8 +105,8 @@ All values are placeholders until checked. Typical exponents are **to verify**, 
 
 ## Later extensions (not in v1, just noting)
 
-- **AHU coils → ε-NTU crossflow heat-exchanger model.** The characteristic equation is a fit for natural
-  convection and is only a rough approximation for coils. This matters if AHUs carry a big share of the load.
+- **AHU coils → ε-NTU crossflow heat-exchanger model.** v1 uses a constant effectiveness worked out from
+  the coil's rating point, not equation 2. This matters if AHUs carry a big share of the load.
 - **Variable flow / TRVs → valve characteristic.** v1 assumes constant flow (matches the "CT" circuits, D9).
 - **Hydraulic flow split → pressure-drop network (Δp = k·V̇²).** v1 takes the split between branches as given.
 - **Pipe heat losses → `UA_pipe * (t_mean_c - t_ambient_c)`** between the plant room and the emitters.

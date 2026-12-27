@@ -4,48 +4,72 @@ Techno-economic model for reusing waste heat from an HPC data centre to replace
 gas-fired heating in its host building. BEng Systems Engineering individual project,
 University of Warwick, industry-sponsored.
 
+**Status:** the baseline demand model runs on synthetic data. Heat recovery and evaluation are
+still stubs, so the repo produces no techno-economic results yet. Most parameters are
+placeholders.
+
 ## Architecture
 
+Five boxes. Data flows one way, from inputs to evaluation.
+
 ```mermaid
-flowchart LR
-    RAW[(Raw data<br/>local only)] --> ING[Ingest + validate]
-    SYN[(Synthetic data)] --> ING
-    ING --> DM[Baseline demand model]
-    CFG[Assumptions register<br/>+ scenarios] --> DM & OPT & RUN
-    DM --> OPT[Recovery options]
-    ML[ML system] -.-> DM
-    OPT --> RUN[Scenario runner]
-    RUN --> KPI[KPIs: primary energy,<br/>CO2e, CAPEX, payback, break-even]
-    LIB[Physics + economics<br/>libraries] --> DM & OPT & RUN
-    ING --> MAT[MATLAB / Simulink]
+flowchart TD
+    BMS[(BMS export<br/>local only)] --> IN
+    SYN[(Synthetic data)] --> IN
+    CFG[(configs/<br/>base + scenarios)] --> IN
+    IN[1 Inputs<br/>load, check layout, flag bad hours] --> DEM[2 Demand<br/>building heat load, kW]
+    DEM --> HEAT[3 Heating system<br/>lowest flow temperature the emitters accept]
+    HEAT --> REC[4 Recovery options<br/>heat pump or direct use]
+    DC[(Data-centre heat<br/>mock values)] --> REC
+    REC --> EVAL[5 Evaluation<br/>primary energy, CO2e, CAPEX, payback, break-even]
+    ML[ML component<br/>role undecided] -.-> DEM
+
+    classDef partial stroke-dasharray: 6 4
+    classDef stub stroke-dasharray: 2 4
+    class HEAT partial
+    class REC,EVAL,ML stub
 ```
 
-| Layer | Location | Role |
-|---|---|---|
-| Data | `src/waste_heat_model/data/` | Load the data pack, run quality checks (gaps, duplicates, out-of-range values), generate synthetic stand-in data |
-| Assumptions | `configs/` | Every parameter with value, unit, source and status. Scenario files override the base values. Strict mode blocks unsourced placeholders |
-| Libraries | `src/waste_heat_model/physics/`, `economics/` (in legacy) | Building-block equations (heat loss, COP, NPV, payback), each tested against a hand calculation |
-| Subsystems | `baseline/`, `recovery/`, `ml/` | Calibrated host-building heat demand, waste-heat recovery options, ML component |
-| Interfaces | `src/waste_heat_model/interfaces.py` | Fixed inputs and outputs between subsystems, so each can be built and verified separately |
-| Orchestration | `src/waste_heat_model/scenarios/` | Runs each option across conservative, central and optimistic scenarios (Monte Carlo as an extension) |
-| MATLAB | `matlab/` | Simulink/MATLAB models reading the same processed data |
+Solid outline: works. Dashed: partly built. Dotted: stub.
 
-**Design principles**
-- **One source of truth.** Data ingest and assumptions live in one place; Python and MATLAB both read from it.
-- **Traceability.** Requirements map to verification methods (`docs/requirements.md`), and design choices are recorded in `docs/decisions/`.
-- **Verification by default.** Unit tests and CI run on synthetic data only.
-- **Data stays private.** Sponsor data stays in `data/raw/` and is gitignored.
+| Box | Code (`src/waste_heat_model/`) | State |
+|---|---|---|
+| 1 Inputs | `config.py`, `data/` | Works: assumptions loader, BMS and gas loaders, hourly validation, synthetic data |
+| 2 Demand | `baseline/model.py` | v0 works on synthetic data: change-point energy signature on daily means. Real-data run to do |
+| 3 Heating system | `physics/emitters.py` | Emitter output works for four types. Return temperature, minimum flow temperature and mixed circuits to do |
+| 4 Recovery options | `recovery/options.py`, `physics/thermo.py` | COP equations exist; the heat-pump option is a stub |
+| 5 Evaluation | `scenarios/runner.py` | Stub. NPV and payback functions are parked in `legacy/economics/` |
+| ML | `ml/` | Not started; see `ml/README.md` for the open question |
+
+`interfaces.py` holds the data contracts between boxes.
+
+## Assumptions and traceability
+
+- **Numbers** live in `configs/base.yaml`, each with a value, unit, source and status.
+  `configs/scenarios/` overrides them for the conservative, central and optimistic cases.
+- **Status** is `placeholder`, `mock`, `sponsor`, `literature` or `derived`. While any
+  `placeholder` or `mock` value is loaded, the outputs of `fit_baseline.py` carry a warning line.
+  Strict mode refuses to load placeholders.
+- **Reasons** behind the assumptions are in `docs/assumptions.md`, linked by ID (e.g. `B1`).
+  So far it covers the baseline and the BMS loader; the other parameters have no ID yet.
+- **Design choices** are in `docs/decisions/`, and requirements in `docs/requirements.md`.
+
+## Sponsor data
+
+Sponsor data never enters this repo. Spreadsheets, everything in `data/` except
+`data/synthetic/`, and `outputs/` are gitignored. Sponsor-derived parameter values go in
+`configs/local.yaml`, also gitignored. A pre-commit hook refuses staged spreadsheets, CSVs,
+`configs/local.yaml` and anything in `data/` outside `data/synthetic/`. Tests and CI use synthetic data only.
 
 ## Repository layout
 
 ```
-configs/      assumptions register and scenario overrides
-data/         raw / interim (gitignored), synthetic
-docs/         requirements, decision records, data register, AI-use log
-matlab/       MATLAB functions and Simulink models
-notebooks/    exploration only
-scripts/      entry points (e.g. ingest.py)
-src/waste_heat_model/     Python package
+configs/      parameters (base.yaml) and scenario overrides
+data/         synthetic data; anything else here is local only
+docs/         assumptions, decisions, requirements, data register, emitter design note, AI-use log
+legacy/       archived code: economics functions and the original scaffold
+scripts/      entry points; also matlab/ and notebooks/
+src/          the waste_heat_model package
 tests/        pytest suite
 ```
 
@@ -55,8 +79,17 @@ tests/        pytest suite
 py -3.13 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -e ".[dev]"
+git config core.hooksPath .githooks      # once per clone: turns on the sponsor-data check
 pytest
-python scripts\ingest.py --synthetic
+python scripts\fit_baseline.py --synthetic
 ```
 
-For MATLAB, run `matlab/startup.m` to add the project paths.
+The last command writes the fitted parameters, daily predictions and a plot to `outputs/`.
+
+| Script | What it does |
+|---|---|
+| `fit_baseline.py` | Fits the baseline to a BMS export, or to synthetic data with `--synthetic` |
+| `ingest.py` | Checks the sponsor gas data and saves it as Parquet; also has `--synthetic` |
+| `explore_bms.py` | Exploratory plots of the BMS export; needs the sponsor file |
+
+Python 3.11 or later. For MATLAB, run `scripts/matlab/startup.m` to add the project paths.
