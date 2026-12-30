@@ -14,6 +14,7 @@ from waste_heat_model.baseline.model import (
     normalised_mean_bias,
     normalised_rmse,
     predict_change_point,
+    split_blocked_weeks,
     split_by_time,
     t_bal_grid,
 )
@@ -119,3 +120,22 @@ def test_hourly_residual_worked_example():
     assert len(residual_kw) == 22
     assert residual_kw[hours[9]] == pytest.approx(30)
     assert residual_kw.drop(hours[9]).to_numpy() == pytest.approx(0)
+
+
+def test_blocked_weeks_by_hand():
+    # 12 weeks (84 days), every 4th week held out: test weeks 0, 4, 8 = days 0-6, 28-34, 56-62.
+    # A 1-day buffer drops days 7, 27, 35, 55 and 63 from both sets, leaving 58 train days.
+    daily = pd.DataFrame({"day": range(84)},
+                         index=pd.Index(pd.date_range("2025-01-06", periods=84).date))
+    train, test = split_blocked_weeks(daily, CFG)
+    assert sorted(test["day"]) == [*range(0, 7), *range(28, 35), *range(56, 63)]
+    assert set(range(84)) - set(train["day"]) - set(test["day"]) == {7, 27, 35, 55, 63}
+    assert len(train) == 58
+
+
+def test_blocked_weeks_never_put_a_test_day_next_to_a_train_day():
+    daily = pd.DataFrame({"day": range(365)},
+                         index=pd.Index(pd.date_range("2025-01-01", periods=365).date))
+    train, test = split_blocked_weeks(daily, CFG)
+    gap = np.abs(train["day"].to_numpy()[:, None] - test["day"].to_numpy()[None, :]).min()
+    assert gap > V["baseline.holdout_buffer_days"]

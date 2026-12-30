@@ -105,7 +105,7 @@ BMS, config   heat load, kW            emitters accept, °C/hour        gas, ele
 | Box | Code | Status (11 Dec) |
 |---|---|---|
 | 1 Inputs | `config.py` (`load_config`, strict mode, `unverified`, `provenance_note`), `data/` (gas loader, validation, synthetic), `scripts/explore_bms.py` (Rob only) | works; `data/bms.py` BMS loader with column-layout safeguard (20 Dec, Rob to review) |
-| 2 Demand | `baseline/model.py`: change-point fit, daily signature, time split, DHW split; `normalised_rmse` (CV(RMSE)), `normalised_mean_bias` (NMBE) | v0 built on synthetic data, `scripts/fit_baseline.py` (20 Dec); needs Rob's real-data run |
+| 2 Demand | `baseline/model.py`: change-point fit, daily signature, blocked-weeks and forecast splits, DHW split; `normalised_rmse` (CV(RMSE)), `normalised_mean_bias` (NMBE). `ml/hourly.py`: hourly demand = physics + learned residual (M0/M1/M2) | v0 built on synthetic data, `scripts/fit_baseline.py` (20 Dec), `scripts/fit_ml.py` (27 Dec, Rob to review); need Rob's real-data runs |
 | 3 Heating | `physics/emitters.py`: eq. 1–3, `emitter_output_kw`, `load_emitters` (4 types, AHU ε derived from its rating point) | eq. 4–6 stubs; no box 3 → 4 interface yet |
 | 4 Recovery | `recovery/options.py`: `HeatPumpToLTHW` stub; `physics/thermo.py` has COP helpers | stub |
 | 5 Evaluation | `scenarios/runner.py`: `status_quo_gas`, `run_all` stub; `scenarios/monte_carlo.py`: sampling between the three scenarios (Gate 1 stretch, 27 Dec, Rob to review); economics archived in `legacy/` | Monte Carlo mechanics built early; `run_all` stub |
@@ -142,7 +142,10 @@ Emitter design note: `docs/emitters_design.md` (equations 1–6, tests, later ex
   - Gate 1 (22 Jan): Monte Carlo uncertainty
   - Gate 2 (19 Feb): simulation app
   - Default until then is calcs plus plots/CSV, no UI (proposed: confirm with supervisor).
-- ML is an add-on, decided only once the baseline exists:
+- ML role: (A) hourly residual correction, chosen by Rob on 27 Dec (decision 0005); the PFS
+  described a surrogate, so this is a recorded scope change. Both the baseline and the ML are scored on blocked weeks (main) and a forecast
+  stress test (Rob, 27 Dec).
+- ML options as first framed:
   - (A) residual correction on top of the physics baseline: must beat physics alone on a
     held-out time block, measured by CV(RMSE)/NMBE
   - (B) a surrogate model for Monte Carlo runs, only worth it if the full model is slow
@@ -224,6 +227,7 @@ git config core.hooksPath .githooks                     # once per clone: blocks
 ruff check src
 pytest
 python scripts\fit_baseline.py --synthetic                # or a path to the BMS export
+python scripts\fit_ml.py --synthetic                      # or a path to the BMS export
 python scripts\run_monte_carlo.py --synthetic             # or a path to the BMS export
 python scripts\emitter_curves.py --scenario central     # once it exists
 ```

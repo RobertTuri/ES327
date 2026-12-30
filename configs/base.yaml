@@ -76,7 +76,10 @@ baseline:
   t_bal_grid_max_c:        {value: 20,   unit: degC, source: "B3: balance-temperature search range (decision 0002)", status: placeholder}
   t_bal_grid_step_k:       {value: 0.1,  unit: K,    source: "B3: balance-temperature search step (decision 0002)", status: placeholder}
   min_good_hours_per_day:  {value: 20,   unit: h,    source: "B4: a day with fewer good hours is dropped (decision 0003)", status: placeholder}
-  test_fraction:           {value: 0.25, unit: "-",  source: "B5: last block of days held out for testing (decisions 0002, 0004)", status: placeholder}
+  test_fraction:           {value: 0.25, unit: "-",  source: "B5: forecast stress test, last block of days held out (decisions 0002, 0004)", status: placeholder}
+  holdout_every_n_weeks:   {value: 4,    unit: "-",  source: "B6: blocked-weeks test, every n-th week held out (main score, decision 0002)", status: placeholder}
+  holdout_offset:          {value: 0,    unit: "-",  source: "B6: which week of each n is held out (week 0 = the first 7 days of data)", status: placeholder}
+  holdout_buffer_days:     {value: 1,    unit: d,    source: "B7: days either side of a test week used by neither train nor test", status: placeholder}
 
 heating_system:
   lthw_flow_c:       {value: 70,   unit: degC, source: "JLR data pack, Summary tab", status: placeholder}
@@ -106,3 +109,11 @@ mc:
   n_samples:         {value: 1000, unit: "-", source: "S3: Latin hypercube sample size; check with the convergence plot (decision 0007)", status: placeholder}
   seed:              {value: 0,    unit: "-", source: "S3: fixed seed so runs repeat exactly", status: placeholder}
   summary_quantiles: {value: [0.05, 0.5, 0.95], unit: "-", source: "S5: P5 / P50 / P95 reported per KPI", status: placeholder}
+
+# Hourly residual model on top of the change-point baseline (box 2, ml/hourly.py).
+ml:
+  holiday_dates:       {value: ["2025-01-01", "2025-04-18", "2025-04-21", "2025-05-05", "2025-05-26", "2025-08-25", "2025-12-25", "2025-12-26"], unit: date, source: "M3: England and Wales bank holidays 2025, gov.uk/bank-holidays; building closure days not yet known (confirm with facilities)", status: placeholder}
+  cv_folds:            {value: 3,    unit: "-", source: "M4: expanding-window folds for the forecast split; the blocked split uses one fold per remaining week group", status: placeholder}
+  min_rel_improvement: {value: 0.10, unit: "-", source: "M5: M2 must beat the better of M0 and M1 by this share of CV(RMSE)", status: placeholder}
+  hgb_grid:            {value: {max_iter: [100, 300], max_leaf_nodes: [7, 15], learning_rate: [0.05, 0.1]}, unit: "-", source: "M6: boosted-tree settings searched by inner cross-validation; small on purpose", status: placeholder}
+  seed:                {value: 0,    unit: "-", source: "M7: fixed seed so training repeats exactly", status: placeholder}

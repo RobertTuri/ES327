@@ -24,6 +24,7 @@ from waste_heat_model.baseline.model import (
     normalised_mean_bias,
     normalised_rmse,
     predict_change_point,
+    split_blocked_weeks,
     split_by_time,
 )
 from waste_heat_model.config import REPO_ROOT, load_config, provenance_note, values
@@ -65,22 +66,36 @@ def main() -> int:
 
     report = validate_hourly(hourly, nonneg_cols=("vdot1_l_s", "vdot2_l_s"))
     daily, n_dropped = daily_signature(hourly, cfg)
-    train, test = split_by_time(daily, params["baseline.test_fraction"])
-    model = BaselineDemandModel.from_config(cfg).fit(train, train["q_kw"])
-    fit = model.fit_result
+    # Two independent fits (decision 0002): blocked weeks is the main score; the forecast
+    # stress test trains on the first block only, because the blocked fit has seen its days.
+    splits = {"blocked": split_blocked_weeks(daily, cfg),
+              "forecast": split_by_time(daily, params["baseline.test_fraction"])}
+    fits = {name: BaselineDemandModel.from_config(cfg).fit(train, train["q_kw"]).fit_result
+            for name, (train, _) in splits.items()}
+    fit = fits["blocked"]
+    train, test = splits["blocked"]
     dhw_kw, other_base_kw = dhw_split(fit.q_base_kw, params["baseline.dhw_share_of_q_base"])
 
     daily["q_pred_kw"] = predict_change_point(fit, daily["t_out_c"])
-    daily["split"] = "train"
+    daily["split"] = "buffer"
+    daily.loc[train.index, "split"] = "train"
     daily.loc[test.index, "split"] = "test"
     metrics = {}
-    for name, part in daily.groupby("split"):
-        metrics[f"normalised_rmse_{name}"] = normalised_rmse(part["q_kw"], part["q_pred_kw"])
-        metrics[f"normalised_mean_bias_{name}"] = normalised_mean_bias(part["q_kw"],
-                                                                       part["q_pred_kw"])
+    for name, (split_train, split_test) in splits.items():
+        for part_name, part in (("train", split_train), ("test", split_test)):
+            q_pred_kw = predict_change_point(fits[name], part["t_out_c"])
+            metrics[f"normalised_rmse_{name}_{part_name}"] = normalised_rmse(part["q_kw"],
+                                                                             q_pred_kw)
+            metrics[f"normalised_mean_bias_{name}_{part_name}"] = normalised_mean_bias(
+                part["q_kw"], q_pred_kw)
+    forecast_fit = fits["forecast"]
     results = {"q_base_kw": fit.q_base_kw, "ua_kw_per_k": fit.ua_kw_per_k,
                "t_bal_c": fit.t_bal_c, "dhw_kw": dhw_kw, "other_base_kw": other_base_kw,
-               "n_train_days": fit.n_days, "n_test_days": len(test), **metrics}
+               "n_train_days": fit.n_days, "n_test_days": len(test),
+               "forecast_q_base_kw": forecast_fit.q_base_kw,
+               "forecast_ua_kw_per_k": forecast_fit.ua_kw_per_k,
+               "forecast_t_bal_c": forecast_fit.t_bal_c,
+               "forecast_n_test_days": len(splits["forecast"][1]), **metrics}
 
     args.out.mkdir(parents=True, exist_ok=True)
     _write_csv(args.out / "baseline_fit.csv", note,
@@ -100,7 +115,7 @@ def main() -> int:
           f"days kept={len(daily)}  days dropped={n_dropped}")
     print("validation flags:", *(report.flags or ["none"]), sep="\n  - ")
     for name, value in results.items():
-        print(f"{name:>30} = {value:.4g}")
+        print(f"{name:>36} = {value:.4g}")
     print(f"wrote {args.out}")
     return 0
 

@@ -22,12 +22,12 @@ flowchart TD
     HEAT --> REC[4 Recovery options<br/>heat pump or direct use]
     DC[(Data-centre heat<br/>mock values)] --> REC
     REC --> EVAL[5 Evaluation<br/>primary energy, CO2e, CAPEX, payback, break-even]
-    ML[ML component<br/>role undecided] -.-> DEM
+    ML[Hourly ML<br/>within-day shape on top of the physics] -.-> DEM
 
     classDef partial stroke-dasharray: 6 4
     classDef stub stroke-dasharray: 2 4
     class HEAT partial
-    class REC,EVAL,ML stub
+    class REC,EVAL stub
 ```
 
 Solid outline: works. Dashed: partly built. Dotted: stub.
@@ -39,7 +39,7 @@ Solid outline: works. Dashed: partly built. Dotted: stub.
 | 3 Heating system | `physics/emitters.py` | Emitter output works for four types. Return temperature, minimum flow temperature and mixed circuits to do |
 | 4 Recovery options | `recovery/options.py`, `physics/thermo.py` | COP equations exist; the heat-pump option is a stub |
 | 5 Evaluation | `scenarios/runner.py`, `scenarios/monte_carlo.py` | Status-quo gas KPI and Monte Carlo sampling between the three scenarios work (Gate 1 stretch). `run_all` is a stub; NPV and payback functions are parked in `legacy/economics/` |
-| ML | `ml/` | Not started; see `ml/README.md` for the open question |
+| ML | `ml/hourly.py` | Works on synthetic data: hourly demand = physics + learned residual (hour-of-week profile or boosted trees), scored on blocked weeks and a forecast stress test. Real-data run to do |
 
 `interfaces.py` holds the data contracts between boxes.
 
@@ -92,6 +92,7 @@ The last command writes the fitted parameters, daily predictions and a plot to `
 | Script | What it does |
 |---|---|
 | `fit_baseline.py` | Fits the baseline to a BMS export, or to synthetic data with `--synthetic` |
+| `fit_ml.py` | Trains and scores the hourly models on a BMS export, or on synthetic data with `--synthetic`; never saves a model |
 | `run_monte_carlo.py` | Samples between the three scenario files and writes KPI ranges and a sensitivity (tornado) chart; also has `--synthetic` |
 | `ingest.py` | Checks the sponsor gas data and saves it as Parquet; also has `--synthetic` |
 | `explore_bms.py` | Exploratory plots of the BMS export; needs the sponsor file |
